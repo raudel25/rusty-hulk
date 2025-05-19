@@ -1,4 +1,7 @@
+use rusty_hulk::hulk_parser;
+
 fn main() {
-    // let expr = parser::grammar::BooleanParser::new().parse("22 + (10 - 5)");
-    // println!("{:?}", expr); // Ok(27)
+    hulk_parser::parse_input("{1 + 2 * 3; {3+4;}+3; }")
+        .map(|node| println!("{:?}", node))
+        .unwrap_or_else(|err| println!("Error: {}", err));
 }

@@ -3,6 +3,12 @@ use crate::hulk_parser::*;
 
 grammar;
 
+pub Node: Node = {
+    <start:@L> <expr:Expr> <end:@R> => Node::Expression(expr)
+}
+
+// Expressions
+
 pub Expr: Expr = {
     <start:@L> <expr:StringExpr> <end:@R> => expr,
     <start:@L> <expr:LetExpr> <end:@R> => expr,
@@ -20,10 +26,6 @@ pub LoopDec: (String, String, Expr) = {
 
 pub LoopExpr: Expr = {
     <start:@L> <d:LoopDec> <expr:Expr> <end:@R> => make_loop_expr(d, expr, start, end)
-}
-
-pub LoopBlock: Expr = {
-    <start:@L> <d:LoopDec> <expr:BlockExpr> <end:@R> => make_loop_expr(d, expr, start, end)
 }
 
 // Assignment expressions
@@ -47,10 +49,6 @@ pub LetDec: Vec<(String, Expr)> = {
 
 pub LetExpr: Expr = {
     <start:@L> <assigns:LetDec> <expr:Expr> <end:@R> => Expr::Let{variables:assigns, expr:Box::new(expr), span:Span::new(start, end)}
-};
-
-pub LetBlock: Expr = {
-    <start:@L> <assigns:LetDec> <expr:BlockExpr> <end:@R> => Expr::Let{variables:assigns, expr:Box::new(expr), span:Span::new(start, end)}
 };
 
 pub AssignExpr: Expr = {
@@ -77,28 +75,14 @@ pub IfElseExpr: Expr = {
     <start:@L> <d:IfElseDec> "else" <expr:Expr> <end:@R> => make_if_else_expr(d, expr, start, end)
 };
 
-pub ElIfBlock: Expr = {
-    <start:@L> <d:ElIfDec> <expr:ElIfBlock> <end:@R> => make_if_else_expr(d, expr, start, end),
-    <start:@L> <d:ElIfDec> "else" <expr:BlockExpr> <end:@R> => make_if_else_expr(d, expr, start, end)
-};
-
-pub IfElseBlock: Expr = {
-    <start:@L> <d:IfElseDec> <expr:ElIfBlock> <end:@R> => make_if_else_expr(d, expr, start, end),
-    <start:@L> <d:IfElseDec> "else" <expr:BlockExpr> <end:@R> => make_if_else_expr(d, expr, start, end)
-};
-
 // Block expressions
 
 pub Instruction: Expr = {
-    <start:@L> <expr:Expr> ";" <end:@R> => expr,
-    <start:@L> <expr:BlockExpr> <end:@R> => expr,
-    <start:@L> <expr:LoopBlock> <end:@R> => expr,
-    <start:@L> <expr:LetBlock> <end:@R> => expr,
-    <start:@L> <expr:IfElseBlock> <end:@R> => expr
+    <start:@L> <expr:Expr> ";" <end:@R> => expr
 };
 
 pub InstructionList: Vec<Expr> = {
-    <start:@L> <first:Instruction> "," <rest:InstructionList> <end:@R> => {
+    <start:@L> <first:Instruction> <rest:InstructionList> <end:@R> => {
         let mut list = vec![first];
         list.extend(rest);
         list
