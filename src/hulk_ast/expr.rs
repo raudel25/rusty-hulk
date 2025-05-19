@@ -1,14 +1,14 @@
-use super::{span::Span, BinOp, UnaryOp};
+use super::{span::Span, BinaryOp, UnaryOp};
 
 #[derive(Debug, Clone)]
 pub enum Expr {
-    Number(i32, Span),
+    Number(String, Span),
     Variable(String, Span),
     String(String, Span),
     Boolean(bool, Span),
     BinaryOp {
         lhs: Box<Expr>,
-        op: BinOp,
+        op: BinaryOp,
         rhs: Box<Expr>,
         span: Span,
     },

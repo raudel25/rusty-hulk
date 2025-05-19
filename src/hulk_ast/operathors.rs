@@ -1,9 +1,11 @@
 #[derive(Debug, Clone, PartialEq)]
-pub enum BinOp {
+pub enum BinaryOp {
     Add,
     Subtract,
     Multiply,
     Divide,
+    Power,
+    Modulus,
     Equal,
     NotEqual,
     Less,
@@ -12,6 +14,8 @@ pub enum BinOp {
     GreaterEqual,
     Concat,
     SpaceConcat,
+    And,
+    Or,
 }
 
 #[derive(Debug, Clone, PartialEq)]
