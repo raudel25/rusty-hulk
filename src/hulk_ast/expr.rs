@@ -27,15 +27,10 @@ pub enum Expr {
         expr: Box<Expr>,
         span: Span,
     },
-    If {
+    IfElse {
         condition: Box<Expr>,
         then_branch: Box<Expr>,
         else_branch: Box<Expr>,
-        span: Span,
-    },
-    ElIf {
-        condition: Box<Expr>,
-        then_branch: Box<Expr>,
         span: Span,
     },
     For {
@@ -66,8 +61,8 @@ impl Expr {
             Expr::BinaryOp { span, .. }
             | Expr::UnaryOp { span, .. }
             | Expr::FunctionCall { span, .. }
-            | Expr::If { span, .. }
-            | Expr::ElIf { span, .. }
+            | Expr::IfElse { span, .. }
+            // | Expr::ElIf { span, .. }
             | Expr::Number(_, span)
             | Expr::Variable(_, span)
             | Expr::String(_, span)

@@ -34,3 +34,26 @@ pub fn make_loop_expr(d: (String, String, Expr), expr: Expr, start: usize, end: 
         _ => unreachable!(),
     }
 }
+
+pub fn make_if_else_expr(d: (Expr, Expr), else_branch: Expr, start: usize, end: usize) -> Expr {
+    let (condition, then_branch) = d;
+    Expr::IfElse {
+        condition: Box::new(condition),
+        then_branch: Box::new(then_branch),
+        else_branch: Box::new(else_branch),
+        span: Span::new(start, end),
+    }
+}
+
+pub fn make_function_call(
+    name: String,
+    args: Vec<Expr>,
+    start: usize,
+    end: usize,
+) -> Expr {
+    Expr::FunctionCall {
+        name,
+        args,
+        span: Span::new(start, end),
+    }
+}

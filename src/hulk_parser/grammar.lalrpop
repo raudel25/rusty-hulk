@@ -8,27 +8,28 @@ pub Expr: Expr = {
     <start:@L> <expr:LetExpr> <end:@R> => expr,
     <start:@L> <expr:AssignExpr> <end:@R> => expr,
     <start:@L> <expr:LoopExpr> <end:@R> => expr,
+    <start:@L> <expr:IfElseExpr> <end:@R> => expr,
 };
 
 // Loop expressions
 
 pub LoopDec: (String, String, Expr) = {
     <start:@L> "for" "(" <v:Identifier> "in" <iterable:Expr> ")" <end:@R> => ("for".to_string(), v.to_string(), iterable),
-    <start:@L> "while" "(" <condition:Expr> ")" <end:@R> => ("while".to_string(), "".to_string(), condition),
+    <start:@L> "while" "(" <condition:Expr> ")" <end:@R> => ("while".to_string(), "".to_string(), condition)
 }
 
 pub LoopExpr: Expr = {
-    <start:@L> <d:LoopDec> <expr:Expr> <end:@R> => make_loop_expr(d, expr, start, end),
+    <start:@L> <d:LoopDec> <expr:Expr> <end:@R> => make_loop_expr(d, expr, start, end)
 }
 
 pub LoopBlock: Expr = {
-    <start:@L> <d:LoopDec> <expr:BlockExpr> <end:@R> => make_loop_expr(d, expr, start, end),
+    <start:@L> <d:LoopDec> <expr:BlockExpr> <end:@R> => make_loop_expr(d, expr, start, end)
 }
 
 // Assignment expressions
 
 pub Assign: (String, Expr) = {
-    <start:@L> <v:Identifier> "=" <expr:Expr> <end:@R> => (v.to_string(), expr),
+    <start:@L> <v:Identifier> "=" <expr:Expr> <end:@R> => (v.to_string(), expr)
 };
 
 pub AssignList: Vec<(String, Expr)> = {
@@ -37,7 +38,7 @@ pub AssignList: Vec<(String, Expr)> = {
         list.extend(rest);
         list
     },
-    <start:@L> <first:Assign> <end:@R> => vec![first],
+    <start:@L> <first:Assign> <end:@R> => vec![first]
 };
 
 pub LetDec: Vec<(String, Expr)> = {
@@ -56,6 +57,36 @@ pub AssignExpr: Expr = {
     <start:@L> <v:Identifier> ":=" <expr:AritExpr> <end:@R> => Expr::Assign{variable:v, expr:Box::new(expr), span:Span::new(start, end)}
 };
 
+// if else expressions
+
+pub ElIfDec: (Expr, Expr) = {
+    <start:@L> "elif" "(" <condition:BoolExpr> ")" <expr:Expr> <end:@R> => (condition, expr),
+};
+
+pub IfElseDec: (Expr, Expr) = {
+    <start:@L> "if" "(" <condition:BoolExpr> ")" <expr:Expr> <end:@R> => (condition, expr)
+}
+
+pub ElIfExpr: Expr = {
+    <start:@L> <d:ElIfDec> <expr:ElIfExpr> <end:@R> => make_if_else_expr(d, expr, start, end),
+    <start:@L> <d:ElIfDec> "else" <expr:Expr> <end:@R> => make_if_else_expr(d, expr, start, end)
+};
+
+pub IfElseExpr: Expr = {
+    <start:@L> <d:IfElseDec> <expr:ElIfExpr> <end:@R> => make_if_else_expr(d, expr, start, end),
+    <start:@L> <d:IfElseDec> "else" <expr:Expr> <end:@R> => make_if_else_expr(d, expr, start, end)
+};
+
+pub ElIfBlock: Expr = {
+    <start:@L> <d:ElIfDec> <expr:ElIfBlock> <end:@R> => make_if_else_expr(d, expr, start, end),
+    <start:@L> <d:ElIfDec> "else" <expr:BlockExpr> <end:@R> => make_if_else_expr(d, expr, start, end)
+};
+
+pub IfElseBlock: Expr = {
+    <start:@L> <d:IfElseDec> <expr:ElIfBlock> <end:@R> => make_if_else_expr(d, expr, start, end),
+    <start:@L> <d:IfElseDec> "else" <expr:BlockExpr> <end:@R> => make_if_else_expr(d, expr, start, end)
+};
+
 // Block expressions
 
 pub Instruction: Expr = {
@@ -63,6 +94,7 @@ pub Instruction: Expr = {
     <start:@L> <expr:BlockExpr> <end:@R> => expr,
     <start:@L> <expr:LoopBlock> <end:@R> => expr,
     <start:@L> <expr:LetBlock> <end:@R> => expr,
+    <start:@L> <expr:IfElseBlock> <end:@R> => expr
 };
 
 pub InstructionList: Vec<Expr> = {
@@ -71,7 +103,7 @@ pub InstructionList: Vec<Expr> = {
         list.extend(rest);
         list
     },
-    <start:@L> <first:Instruction> <end:@R> => vec![first],
+    <start:@L> <first:Instruction> <end:@R> => vec![first]
 };
 
 pub BlockExpr: Expr = {
@@ -83,7 +115,7 @@ pub BlockExpr: Expr = {
 pub StringExpr: Expr = {
     <start:@L> <left:StringExpr> "@" <right:BoolExpr> <end:@R> => make_binary_op(left, BinaryOp::Concat, right, start, end),
     <start:@L> <left:StringExpr> "@@" <right:BoolExpr> <end:@R> => make_binary_op(left, BinaryOp::SpaceConcat, right, start, end),
-    <start:@L> <expr:BoolExpr> <end:@R> => expr,
+    <start:@L> <expr:BoolExpr> <end:@R> => expr
 };
 
 // Boolean expressions
@@ -91,12 +123,12 @@ pub StringExpr: Expr = {
 pub BoolExpr: Expr = {
     <start:@L> <left:BoolExpr> "&&" <right:BoolTerm> <end:@R> => make_binary_op(left, BinaryOp::And, right, start, end),
     <start:@L> <left:BoolExpr> "||" <right:BoolTerm> <end:@R> => make_binary_op(left, BinaryOp::Or, right, start, end),
-    <start:@L> <expr:BoolTerm> <end:@R> => expr,
+    <start:@L> <expr:BoolTerm> <end:@R> => expr
 };
 
 pub BoolTerm: Expr = {
     <start:@L> <expr:BoolFact> <end:@R> => expr,
-    <start:@L> "!" <expr:BoolFact> <end:@R> => make_unary_op(expr, UnaryOp::Not, start, end),
+    <start:@L> "!" <expr:BoolFact> <end:@R> => make_unary_op(expr, UnaryOp::Not, start, end)
 };
 
 pub BoolFact: Expr = {
@@ -112,7 +144,7 @@ pub CompExpr: Expr = {
     <start:@L> <left:AritExpr> "<" <right:AritExpr> <end:@R> => make_binary_op(left, BinaryOp::Less, right, start, end),
     <start:@L> <left:AritExpr> "<=" <right:AritExpr> <end:@R> => make_binary_op(left, BinaryOp::LessEqual, right, start, end),
     <start:@L> <left:AritExpr> ">" <right:AritExpr> <end:@R> => make_binary_op(left, BinaryOp::Greater, right, start, end),
-    <start:@L> <left:AritExpr> ">=" <right:AritExpr> <end:@R> => make_binary_op(left, BinaryOp::GreaterEqual, right, start, end),
+    <start:@L> <left:AritExpr> ">=" <right:AritExpr> <end:@R> => make_binary_op(left, BinaryOp::GreaterEqual, right, start, end)
 };
 
 // Arithmetic expressions
@@ -121,19 +153,19 @@ pub AritExpr: Expr = {
     <start:@L> <left:AritExpr> "+" <right:AritTerm> <end:@R> => make_binary_op(left, BinaryOp::Add, right, start, end),
     <start:@L> <left:AritExpr> "-" <right:AritTerm> <end:@R> => make_binary_op(left, BinaryOp::Subtract, right, start, end),
     <start:@L> "-" <expr:AritTerm> <end:@R> => make_unary_op(expr, UnaryOp::Negate, start, end),
-    <start:@L> <expr:AritTerm> <end:@R> => expr,
+    <start:@L> <expr:AritTerm> <end:@R> => expr
 };
 
 pub AritTerm: Expr = {
     <start:@L> <left:AritTerm> "*" <right:AritFact> <end:@R> => make_binary_op(left, BinaryOp::Multiply, right, start, end),
     <start:@L> <left:AritTerm> "/" <right:AritFact> <end:@R> => make_binary_op(left, BinaryOp::Divide, right, start, end),
-    <start:@L> <expr:AritFact> <end:@R> => expr,
+    <start:@L> <expr:AritFact> <end:@R> => expr
 };
 
 pub AritFact: Expr = {
     <start:@L> <left:AritFact> "^" <right:Atom> <end:@R> => make_binary_op(left, BinaryOp::Power, right, start, end),
     <start:@L> <left:AritFact> "%" <right:Atom> <end:@R> => make_binary_op(left, BinaryOp::Modulus, right, start, end),
-    <start:@L> <expr:Atom> <end:@R> => expr,
+    <start:@L> <expr:Atom> <end:@R> => expr
 }
 
 // Atoms
@@ -145,11 +177,26 @@ pub Atom: Expr = {
     <start:@L> <expr:String> <end:@R> => expr,
     <start:@L> "(" <expr:Expr> ")" <end:@R> => expr,
     <start:@L> <expr:BlockExpr> <end:@R> => expr,
+    <start:@L> <expr:FunctionCall> <end:@R> => expr
 };
 
 pub Variable: Expr = {
     <start:@L> <s:Identifier> <end:@R> => Expr::Variable(s.to_string(), Span::new(start, end))
 }
+
+pub ExprList: Vec<Expr> = {
+    <start:@L> <first:Expr> "," <rest:ExprList> <end:@R> => {
+        let mut list = vec![first];
+        list.extend(rest);
+        list
+    },
+    <start:@L> <first:Expr> <end:@R> => vec![first]
+};
+
+pub FunctionCall: Expr = {
+    <start:@L> <s:Identifier> "(" <args:ExprList> ")" <end:@R> => make_function_call(s, args, start, end),
+    <start:@L> <s:Identifier> "("  ")" <end:@R> => make_function_call(s, vec![], start, end)
+};
 
 // Literals
 
@@ -158,12 +205,12 @@ pub Identifier: String = {
 }
 
 pub Number: Expr = {
-    <start:@L> <s:r"(0|([1-9][0-9]*))((\.|e\+|e\-|e)[0-9]+)?"> <end:@R> => Expr::Number(s.to_string(), Span::new(start, end)),
+    <start:@L> <s:r"(0|([1-9][0-9]*))((\.|e\+|e\-|e)[0-9]+)?"> <end:@R> => Expr::Number(s.to_string(), Span::new(start, end))
 };
 
 pub Boolean: Expr = {
     <start:@L> "true" <end:@R> => Expr::Boolean(true, Span::new(start, end)),
-    <start:@L> "false" <end:@R> => Expr::Boolean(false, Span::new(start, end)), // Corregí false aquí
+    <start:@L> "false" <end:@R> => Expr::Boolean(false, Span::new(start, end))
 };
 
 pub String: Expr = {
