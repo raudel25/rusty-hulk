@@ -1,4 +1,4 @@
-use crate::hulk_ast::{Args, BinaryOp, Expr, Node, Span, UnaryOp};
+use crate::hulk_ast::{BinaryOp, DecVar, Expr, Node, Span, UnaryOp};
 
 pub fn make_binary_op(l: Expr, op: BinaryOp, r: Expr, start: usize, end: usize) -> Expr {
     Expr::BinaryOp {
@@ -53,7 +53,7 @@ pub fn make_function_call(name: String, args: Vec<Expr>, start: usize, end: usiz
     }
 }
 
-pub fn make_function(d: (String, Vec<Args>), body: Expr, start: usize, end: usize) -> Node {
+pub fn make_function(d: (String, Vec<DecVar>), body: Expr, start: usize, end: usize) -> Node {
     let (name, args) = d;
     Node::Function {
         name,
@@ -66,5 +66,12 @@ pub fn make_function(d: (String, Vec<Args>), body: Expr, start: usize, end: usiz
 pub fn make_list<T>(first: T, rest: Vec<T>) -> Vec<T> {
     let mut list = vec![first];
     list.extend(rest);
+    list
+}
+
+pub fn make_program(l: Vec<Node>, expr: Node, r: Vec<Node>) -> Vec<Node> {
+    let mut list = l;
+    list.push(expr);
+    list.extend(r);
     list
 }

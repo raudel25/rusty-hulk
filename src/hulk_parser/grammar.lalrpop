@@ -3,28 +3,36 @@ use crate::hulk_parser::*;
 
 grammar;
 
-pub Node: Node = {
-    <start:@L> <expr:Expr> <end:@R> => Node::Expression(expr)
+// Program
+
+pub Program: Vec<Node> = {
+    <start:@L> <l:NodeList> <expr:NodeExpr> <r:NodeList> <end:@R> => make_program(l, expr, r)
+}
+
+pub NodeExpr: Node = {
+    <start:@L> <expr:Expr> <end:@R> => Node::Expression(expr),
+    <start:@L> <expr:Expr> ";" <end:@R> => Node::Expression(expr)
+}
+
+pub NodeList: Vec<Node> = {
+    <start:@L> <first:Function> <rest:NodeList> <end:@R> => make_list(first, rest),
+    => vec![]
 }
 
 // Functions
 
-pub Args: Args = {
-    <start:@L> <name:Identifier> <end:@R> => Args::NoType{name, span:Span::new(start, end)},
-    <start:@L> <name:Identifier> ":" <type_v:Identifier> <end:@R> => Args::WithType{name, type_v, span:Span::new(start, end)},
+pub DecVar: DecVar = {
+    <start:@L> <name:Identifier> <end:@R> => DecVar::NoType{name, span:Span::new(start, end)},
+    <start:@L> <name:Identifier> ":" <type_v:Identifier> <end:@R> => DecVar::WithType{name, type_v, span:Span::new(start, end)},
 };
 
-pub ArgsList: Vec<Args> = {
-    <start:@L> <first:Args> "," <rest:ArgsList> <end:@R> => {
-        let mut list = vec![first];
-        list.extend(rest);
-        list
-    },
-    <start:@L> <first:Args> <end:@R> => vec![first]
+pub DecVarList: Vec<DecVar> = {
+    <start:@L> <first:DecVar> "," <rest:DecVarList> <end:@R> => make_list(first, rest),
+    <start:@L> <first:DecVar> <end:@R> => vec![first]
 };
 
-pub FunctionDec: (String, Vec<Args>) = {
-    <start:@L> "function" <name:Identifier> "(" <args:ArgsList> ")" <end:@R> => (name, args),
+pub FunctionDec: (String, Vec<DecVar>) = {
+    <start:@L> "function" <name:Identifier> "(" <args:DecVarList> ")" <end:@R> => (name, args),
     <start:@L> "function" <name:Identifier> "(" ")" <end:@R> => (name, vec![])
 };
 
@@ -56,20 +64,16 @@ pub LoopExpr: Expr = {
 
 // Assignment expressions
 
-pub Assign: (String, Expr) = {
-    <start:@L> <v:Identifier> "=" <expr:Expr> <end:@R> => (v.to_string(), expr)
+pub Assign: (DecVar, Expr) = {
+    <start:@L> <v:DecVar> "=" <expr:Expr> <end:@R> => (v, expr)
 };
 
-pub AssignList: Vec<(String, Expr)> = {
-    <start:@L> <first:Assign> "," <rest:AssignList> <end:@R> => {
-        let mut list = vec![first];
-        list.extend(rest);
-        list
-    },
+pub AssignList: Vec<(DecVar, Expr)> = {
+    <start:@L> <first:Assign> "," <rest:AssignList> <end:@R> => make_list(first, rest),
     <start:@L> <first:Assign> <end:@R> => vec![first]
 };
 
-pub LetDec: Vec<(String, Expr)> = {
+pub LetDec: Vec<(DecVar, Expr)> = {
     <start:@L> "let" <assigns:AssignList> "in" <end:@R> => assigns
 };
 
@@ -108,11 +112,7 @@ pub Instruction: Expr = {
 };
 
 pub InstructionList: Vec<Expr> = {
-    <start:@L> <first:Instruction> <rest:InstructionList> <end:@R> => {
-        let mut list = vec![first];
-        list.extend(rest);
-        list
-    },
+    <start:@L> <first:Instruction> <rest:InstructionList> <end:@R> => make_list(first, rest),
     <start:@L> <first:Instruction> <end:@R> => vec![first]
 };
 
@@ -191,7 +191,7 @@ pub Atom: Expr = {
 };
 
 pub Variable: Expr = {
-    <start:@L> <s:Identifier> <end:@R> => Expr::Variable(s.to_string(), Span::new(start, end))
+    <start:@L> <s:Identifier> <end:@R> => Expr::Variable(s, Span::new(start, end))
 }
 
 pub ExprList: Vec<Expr> = {

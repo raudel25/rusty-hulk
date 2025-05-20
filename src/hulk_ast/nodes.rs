@@ -1,11 +1,11 @@
-use super::{Args, Expr, Span};
+use super::{DecVar, Expr, Span};
 
 #[derive(Debug, Clone)]
 pub enum Node {
     Expression(Expr),
     Function {
         name: String,
-        args: Vec<Args>,
+        args: Vec<DecVar>,
         body: Box<Expr>,
         span: Span,
     },

@@ -1,4 +1,4 @@
-use super::{span::Span, BinaryOp, UnaryOp};
+use super::{span::Span, BinaryOp, DecVar, UnaryOp};
 
 #[derive(Debug, Clone)]
 pub enum Expr {
@@ -49,7 +49,7 @@ pub enum Expr {
         span: Span,
     },
     Let {
-        variables: Vec<(String, Expr)>,
+        variables: Vec<(DecVar, Expr)>,
         expr: Box<Expr>,
         span: Span,
     },

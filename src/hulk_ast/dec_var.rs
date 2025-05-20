@@ -1,7 +1,7 @@
 use super::Span;
 
 #[derive(Debug, Clone)]
-pub enum Args {
+pub enum DecVar {
     WithType {
         name: String,
         type_v: String,
@@ -13,10 +13,10 @@ pub enum Args {
     },
 }
 
-impl Args {
+impl DecVar {
     pub fn span(&self) -> &Span {
         match self {
-            Args::WithType { span, .. } | Args::NoType { span, .. } => span,
+            DecVar::WithType { span, .. } | DecVar::NoType { span, .. } => span,
         }
     }
 }
