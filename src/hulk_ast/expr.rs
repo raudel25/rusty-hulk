@@ -62,7 +62,6 @@ impl Expr {
             | Expr::UnaryOp { span, .. }
             | Expr::FunctionCall { span, .. }
             | Expr::IfElse { span, .. }
-            // | Expr::ElIf { span, .. }
             | Expr::Number(_, span)
             | Expr::Variable(_, span)
             | Expr::String(_, span)

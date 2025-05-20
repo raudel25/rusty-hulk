@@ -7,6 +7,32 @@ pub Node: Node = {
     <start:@L> <expr:Expr> <end:@R> => Node::Expression(expr)
 }
 
+// Functions
+
+pub Args: Args = {
+    <start:@L> <name:Identifier> <end:@R> => Args::NoType{name, span:Span::new(start, end)},
+    <start:@L> <name:Identifier> ":" <type_v:Identifier> <end:@R> => Args::WithType{name, type_v, span:Span::new(start, end)},
+};
+
+pub ArgsList: Vec<Args> = {
+    <start:@L> <first:Args> "," <rest:ArgsList> <end:@R> => {
+        let mut list = vec![first];
+        list.extend(rest);
+        list
+    },
+    <start:@L> <first:Args> <end:@R> => vec![first]
+};
+
+pub FunctionDec: (String, Vec<Args>) = {
+    <start:@L> "function" <name:Identifier> "(" <args:ArgsList> ")" <end:@R> => (name, args),
+    <start:@L> "function" <name:Identifier> "(" ")" <end:@R> => (name, vec![])
+};
+
+pub Function: Node = {
+    <start:@L> <d:FunctionDec> <body:BlockExpr> <end:@R> => make_function(d, body, start, end),
+    <start:@L> <d:FunctionDec> "=>" <body:Expr> ";" <end:@R> => make_function(d, body, start, end)
+};
+
 // Expressions
 
 pub Expr: Expr = {
