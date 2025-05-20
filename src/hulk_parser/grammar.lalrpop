@@ -31,9 +31,14 @@ pub DecVarList: Vec<DecVar> = {
     <start:@L> <first:DecVar> <end:@R> => vec![first]
 };
 
-pub FunctionDec: (String, Vec<DecVar>) = {
-    <start:@L> "function" <name:Identifier> "(" <args:DecVarList> ")" <end:@R> => (name, args),
-    <start:@L> "function" <name:Identifier> "(" ")" <end:@R> => (name, vec![])
+pub FunctionArgs: Vec<DecVar> = {
+    <start:@L> "function" <name:Identifier> "(" <args:DecVarList> ")" <end:@R> => args,
+    <start:@L> "function" <name:Identifier> "(" ")" <end:@R> => vec![]
+};
+
+pub FunctionDec: DecFunc = {
+    <start:@L> "function" <name:Identifier> <args:FunctionArgs> ":" <type_v:Identifier> <end:@R> => DecFunc::WithType{name, args, type_v, span: Span::new(start, end)},
+    <start:@L> "function" <name:Identifier> <args:FunctionArgs> <end:@R> => DecFunc::NoType{name, args, span: Span::new(start, end)}
 };
 
 pub Function: Node = {
@@ -187,7 +192,9 @@ pub Atom: Expr = {
     <start:@L> <expr:String> <end:@R> => expr,
     <start:@L> "(" <expr:Expr> ")" <end:@R> => expr,
     <start:@L> <expr:BlockExpr> <end:@R> => expr,
-    <start:@L> <expr:FunctionCall> <end:@R> => expr
+    <start:@L> <expr:FunctionCall> <end:@R> => expr,
+    <start:@L> <expr:VecExpr> <end:@R> => expr,
+    <start:@L> <expr:Vector> <end:@R> => expr
 };
 
 pub Variable: Expr = {
@@ -195,11 +202,7 @@ pub Variable: Expr = {
 }
 
 pub ExprList: Vec<Expr> = {
-    <start:@L> <first:Expr> "," <rest:ExprList> <end:@R> => {
-        let mut list = vec![first];
-        list.extend(rest);
-        list
-    },
+    <start:@L> <first:Expr> "," <rest:ExprList> <end:@R> => make_list(first, rest),
     <start:@L> <first:Expr> <end:@R> => vec![first]
 };
 
@@ -208,10 +211,19 @@ pub FunctionCall: Expr = {
     <start:@L> <s:Identifier> "("  ")" <end:@R> => make_function_call(s, vec![], start, end)
 };
 
+pub VecExpr: Expr = {
+    <start:@L> "[" <expr:Expr> "for" <v:Identifier> "in" <iterable:Expr> "]" <end:@R> => Expr::VecExpr{expr: Box::new(expr), variable: v, iterable: Box::new(iterable), span: Span::new(start, end)}
+};
+
 // Literals
 
 pub Identifier: String = {
     <s:r"(_|[a-zA-Z])(_|[a-zA-Z0-9])*"> => s.to_string()
+}
+
+pub Vector: Expr = {
+    <start:@L> "[" <list:ExprList> "]" <end:@R> => make_vector(list, start, end),
+    <start:@L> "[" "]" <end:@R> => make_vector(vec![], start, end)
 }
 
 pub Number: Expr = {

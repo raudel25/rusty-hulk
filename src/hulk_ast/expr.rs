@@ -6,6 +6,7 @@ pub enum Expr {
     Variable(String, Span),
     String(String, Span),
     Boolean(bool, Span),
+    Vector(Vec<Expr>, Span),
     BinaryOp {
         lhs: Box<Expr>,
         op: BinaryOp,
@@ -20,6 +21,12 @@ pub enum Expr {
     FunctionCall {
         name: String,
         args: Vec<Expr>,
+        span: Span,
+    },
+    VecExpr {
+        expr: Box<Expr>,
+        variable: String,
+        iterable: Box<Expr>,
         span: Span,
     },
     Assign {
@@ -66,6 +73,8 @@ impl Expr {
             | Expr::Variable(_, span)
             | Expr::String(_, span)
             | Expr::Boolean(_, span)
+            | Expr::Vector(_, span)
+            | Expr::VecExpr { span, .. }
             | Expr::Assign { span, .. }
             | Expr::For { span, .. }
             | Expr::While { span, .. }
