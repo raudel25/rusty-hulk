@@ -17,6 +17,7 @@ pub NodeExpr: Node = {
 pub NodeList: Vec<Node> = {
     <start:@L> <first:Function> <rest:NodeList> <end:@R> => make_list(first, rest),
     <start:@L> <first:Type> <rest:NodeList> <end:@R> => make_list(first, rest),
+    <start:@L> <first:Protocol> <rest:NodeList> <end:@R> => make_list(first, rest),
     => vec![]
 }
 
@@ -82,6 +83,26 @@ pub PropertyList: Vec<(DecVar, Expr)> = {
 
 pub Type: Node = {
     <start:@L> <dec:TypeDec> "{" <properties:PropertyList> <functions:FunctionList> "}" <end:@R> => Node::Type{d: dec, properties, functions, span: Span::new(start, end)}
+}
+
+// Protocols 
+
+pub ProtocolDec: DecProtocol = {
+    <start:@L> "protocol" <name:Identifier> "extends" <extends_name:Identifier> <end:@R> => DecProtocol::WithExtends{name, extends_name, span: Span::new(start, end)},
+    <start:@L> "protocol" <name:Identifier> <end:@R> => DecProtocol::NoExtends{name, span: Span::new(start, end)}
+};
+
+pub ProtocolFunction: DecFunc = {
+    <start:@L> <name:Identifier> <args:FunctionArgs> ":" <type_v:Identifier> ";" <end:@R> => DecFunc::WithType{name, args, type_v, span: Span::new(start, end)}
+};
+
+pub ProtocolFunctionList: Vec<DecFunc> = {
+    <start:@L> <first:ProtocolFunction> <rest:ProtocolFunctionList> <end:@R> => make_list(first, rest),
+    <start:@L> <function:ProtocolFunction> <end:@R> => vec![function]
+}
+
+pub Protocol: Node = {
+    <start:@L> <dec:ProtocolDec> "{" <functions:ProtocolFunctionList> "}" <end:@R> => Node::Protocol{d: dec, functions, span: Span::new(start, end)}
 }
 
 // Expressions

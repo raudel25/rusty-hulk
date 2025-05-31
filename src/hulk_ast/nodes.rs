@@ -1,4 +1,4 @@
-use super::{DecFunc, DecType, DecVar, Expr, Span};
+use super::{DecFunc, DecProtocol, DecType, DecVar, Expr, Span};
 
 #[derive(Debug, Clone)]
 pub enum Node {
@@ -14,6 +14,11 @@ pub enum Node {
         functions: Vec<Node>,
         span: Span,
     },
+    Protocol {
+        d: DecProtocol,
+        functions: Vec<DecFunc>,
+        span: Span,
+    },
 }
 
 impl Node {
@@ -22,6 +27,7 @@ impl Node {
             Node::Expression(expr) => expr.span(),
             Node::Function { span, .. } => span,
             Node::Type { span, .. } => span,
+            Node::Protocol { span, .. } => span,
         }
     }
 }
