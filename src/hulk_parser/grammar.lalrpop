@@ -16,10 +16,15 @@ pub NodeExpr: Node = {
 
 pub NodeList: Vec<Node> = {
     <start:@L> <first:Function> <rest:NodeList> <end:@R> => make_list(first, rest),
+    <start:@L> <first:Type> <rest:NodeList> <end:@R> => make_list(first, rest),
     => vec![]
 }
 
-// Functions
+// Commons
+
+pub Assign: (DecVar, Expr) = {
+    <start:@L> <v:DecVar> "=" <expr:Expr> <end:@R> => (v, expr)
+};
 
 pub DecVar: DecVar = {
     <start:@L> <name:Identifier> <end:@R> => DecVar::NoType{name, span:Span::new(start, end)},
@@ -31,9 +36,11 @@ pub DecVarList: Vec<DecVar> = {
     <start:@L> <first:DecVar> <end:@R> => vec![first]
 };
 
+// Functions
+
 pub FunctionArgs: Vec<DecVar> = {
-    <start:@L> "function" <name:Identifier> "(" <args:DecVarList> ")" <end:@R> => args,
-    <start:@L> "function" <name:Identifier> "(" ")" <end:@R> => vec![]
+    <start:@L> "(" <args:DecVarList> ")" <end:@R> => args,
+    <start:@L> "(" ")" <end:@R> => vec![]
 };
 
 pub FunctionDec: DecFunc = {
@@ -45,6 +52,37 @@ pub Function: Node = {
     <start:@L> <d:FunctionDec> <body:BlockExpr> <end:@R> => make_function(d, body, start, end),
     <start:@L> <d:FunctionDec> "=>" <body:Expr> ";" <end:@R> => make_function(d, body, start, end)
 };
+
+pub FunctionList: Vec<Node> = {
+    <start:@L> <first:Function> ";" <rest:FunctionList> <end:@R> => make_list(first, rest),
+    => vec![]
+}
+
+// Types
+
+pub InheritsArgs: Vec<Expr> = {
+    <start:@L> "(" <args:ExprList> ")" <end:@R> => args,
+    => vec![]
+};
+
+pub TypeArgs: Vec<DecVar> = {
+    <start:@L> <args:FunctionArgs> <end:@R> => args,
+    => vec![]
+};
+
+pub TypeDec: DecType = {
+    <start:@L> "type" <name:Identifier> <args:TypeArgs> "inherits" <inherits_name:Identifier> <inherits_args:InheritsArgs> <end:@R> => DecType::WithInherits{name, args, inherits_name, inherits_args, span: Span::new(start, end)},
+    <start:@L> "type" <name:Identifier> <args:TypeArgs> <end:@R> => DecType::NoInherits{name, args, span: Span::new(start, end)}
+};
+
+pub PropertyList: Vec<(DecVar, Expr)> = {
+    <start:@L> <first:Assign> ";" <rest:PropertyList> <end:@R> => make_list(first, rest),
+    => vec![]
+}
+
+pub Type: Node = {
+    <start:@L> <dec:TypeDec> "{" <properties:PropertyList> <functions:FunctionList> "}" <end:@R> => Node::Type{d: dec, properties, functions, span: Span::new(start, end)}
+}
 
 // Expressions
 
@@ -68,10 +106,6 @@ pub LoopExpr: Expr = {
 }
 
 // Assignment expressions
-
-pub Assign: (DecVar, Expr) = {
-    <start:@L> <v:DecVar> "=" <expr:Expr> <end:@R> => (v, expr)
-};
 
 pub AssignList: Vec<(DecVar, Expr)> = {
     <start:@L> <first:Assign> "," <rest:AssignList> <end:@R> => make_list(first, rest),

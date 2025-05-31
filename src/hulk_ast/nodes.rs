@@ -1,4 +1,4 @@
-use super::{DecFunc, Expr, Span};
+use super::{DecFunc, DecType, DecVar, Expr, Span};
 
 #[derive(Debug, Clone)]
 pub enum Node {
@@ -8,6 +8,12 @@ pub enum Node {
         body: Box<Expr>,
         span: Span,
     },
+    Type {
+        d: DecType,
+        properties: Vec<(DecVar, Expr)>,
+        functions: Vec<Node>,
+        span: Span,
+    },
 }
 
 impl Node {
@@ -15,6 +21,7 @@ impl Node {
         match self {
             Node::Expression(expr) => expr.span(),
             Node::Function { span, .. } => span,
+            Node::Type { span, .. } => span,
         }
     }
 }
