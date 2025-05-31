@@ -60,6 +60,22 @@ pub enum Expr {
         expr: Box<Expr>,
         span: Span,
     },
+    Property {
+        expr: Box<Expr>,
+        name: String,
+        span: Span,
+    },
+    PropertyCall {
+        expr: Box<Expr>,
+        name: String,
+        args: Vec<Expr>,
+        span: Span,
+    },
+    NewType {
+        name: String,
+        args: Vec<Expr>,
+        span: Span,
+    },
 }
 
 impl Expr {
@@ -79,7 +95,10 @@ impl Expr {
             | Expr::For { span, .. }
             | Expr::While { span, .. }
             | Expr::Block { span, .. }
-            | Expr::Let { span, .. } => span,
+            | Expr::Let { span, .. }
+            | Expr::Property { span, .. }
+            | Expr::PropertyCall { span, .. }
+            | Expr::NewType { span, .. } => span,
         }
     }
 }

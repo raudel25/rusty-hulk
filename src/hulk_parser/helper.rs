@@ -53,6 +53,29 @@ pub fn make_function_call(name: String, args: Vec<Expr>, start: usize, end: usiz
     }
 }
 
+pub fn make_property_call(
+    expr: Expr,
+    name: String,
+    args: Vec<Expr>,
+    start: usize,
+    end: usize,
+) -> Expr {
+    Expr::PropertyCall {
+        expr: Box::new(expr),
+        name,
+        args,
+        span: Span::new(start, end),
+    }
+}
+
+pub fn make_new_type(name: String, args: Vec<Expr>, start: usize, end: usize) -> Expr {
+    Expr::NewType {
+        name,
+        args,
+        span: Span::new(start, end),
+    }
+}
+
 pub fn make_vector(list: Vec<Expr>, start: usize, end: usize) -> Expr {
     Expr::Vector(list, Span::new(start, end))
 }

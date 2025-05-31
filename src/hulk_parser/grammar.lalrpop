@@ -228,7 +228,10 @@ pub Atom: Expr = {
     <start:@L> <expr:BlockExpr> <end:@R> => expr,
     <start:@L> <expr:FunctionCall> <end:@R> => expr,
     <start:@L> <expr:VecExpr> <end:@R> => expr,
-    <start:@L> <expr:Vector> <end:@R> => expr
+    <start:@L> <expr:Vector> <end:@R> => expr,
+    <start:@L> <expr:PropertyExpr> <end:@R> => expr,
+    <start:@L> <expr:PropertyCall> <end:@R> => expr,
+    <start:@L> <expr:NewType> <end:@R> => expr
 };
 
 pub Variable: Expr = {
@@ -247,6 +250,21 @@ pub FunctionCall: Expr = {
 
 pub VecExpr: Expr = {
     <start:@L> "[" <expr:Expr> "for" <v:Identifier> "in" <iterable:Expr> "]" <end:@R> => Expr::VecExpr{expr: Box::new(expr), variable: v, iterable: Box::new(iterable), span: Span::new(start, end)}
+};
+
+
+pub PropertyExpr: Expr = {
+    <start:@L> <expr:Atom> "." <s:Identifier> <end:@R> => Expr::Property{expr: Box::new(expr), name: s, span: Span::new(start, end)}
+}
+
+pub PropertyCall: Expr = {
+    <start:@L> <expr:Atom> "." <s:Identifier> "(" <args:ExprList> ")" <end:@R> => make_property_call(expr, s, args, start, end),
+    <start:@L> <expr:Atom> "." <s:Identifier> "("  ")" <end:@R> => make_property_call(expr, s, vec![], start, end)
+};
+
+pub NewType: Expr = {
+    <start:@L> "new" <s:Identifier> "(" <args:ExprList> ")" <end:@R> => make_new_type(s, args, start, end),
+    <start:@L> "new" <s:Identifier> "("  ")" <end:@R> => make_new_type(s, vec![], start, end)
 };
 
 // Literals
