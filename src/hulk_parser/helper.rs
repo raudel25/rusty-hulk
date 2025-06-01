@@ -1,4 +1,4 @@
-use crate::hulk_ast::{BinaryOp, DecFunc, Expr, Node, Span, UnaryOp};
+use crate::hulk_ast::{BinaryOp, DecFunc, DecType, DecVar, Expr, Node, Span, UnaryOp};
 
 pub fn make_binary_op(l: Expr, op: BinaryOp, r: Expr, start: usize, end: usize) -> Expr {
     Expr::BinaryOp {
@@ -92,6 +92,40 @@ pub fn make_list<T>(first: T, rest: Vec<T>) -> Vec<T> {
     let mut list = vec![first];
     list.extend(rest);
     list
+}
+
+pub fn make_node_type_func(
+    func: Node,
+    value: (Vec<(DecVar, Expr)>, Vec<Node>),
+) -> (Vec<(DecVar, Expr)>, Vec<Node>) {
+    let (props, mut funcs) = value;
+    funcs.push(func);
+    (props, funcs)
+}
+
+pub fn make_node_type_prop(
+    prop: (DecVar, Expr),
+    value: (Vec<(DecVar, Expr)>, Vec<Node>),
+) -> (Vec<(DecVar, Expr)>, Vec<Node>) {
+    let (mut props, funcs) = value;
+    props.push(prop);
+    (props, funcs)
+}
+
+pub fn make_type(
+    d: DecType,
+    list: (Vec<(DecVar, Expr)>, Vec<Node>),
+    start: usize,
+    end: usize,
+) -> Node {
+    let (properties, functions) = list;
+
+    Node::Type {
+        d,
+        properties,
+        functions,
+        span: Span::new(start, end),
+    }
 }
 
 pub fn make_program(l: Vec<Node>, expr: Node, r: Vec<Node>) -> Vec<Node> {

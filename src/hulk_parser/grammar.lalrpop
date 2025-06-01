@@ -45,13 +45,13 @@ pub FunctionArgs: Vec<DecVar> = {
 };
 
 pub FunctionDec: DecFunc = {
-    <start:@L> "function" <name:Identifier> <args:FunctionArgs> ":" <type_v:Identifier> <end:@R> => DecFunc::WithType{name, args, type_v, span: Span::new(start, end)},
-    <start:@L> "function" <name:Identifier> <args:FunctionArgs> <end:@R> => DecFunc::NoType{name, args, span: Span::new(start, end)}
+    <start:@L> <name:Identifier> <args:FunctionArgs> ":" <type_v:Identifier> <end:@R> => DecFunc::WithType{name, args, type_v, span: Span::new(start, end)},
+    <start:@L> <name:Identifier> <args:FunctionArgs> <end:@R> => DecFunc::NoType{name, args, span: Span::new(start, end)}
 };
 
 pub Function: Node = {
-    <start:@L> <d:FunctionDec> <body:BlockExpr> <end:@R> => make_function(d, body, start, end),
-    <start:@L> <d:FunctionDec> "=>" <body:Expr> ";" <end:@R> => make_function(d, body, start, end)
+    <start:@L> "function" <d:FunctionDec> <body:BlockExpr> <end:@R> => make_function(d, body, start, end),
+    <start:@L> "function" <d:FunctionDec> "=>" <body:Expr> ";" <end:@R> => make_function(d, body, start, end)
 };
 
 pub FunctionList: Vec<Node> = {
@@ -76,13 +76,20 @@ pub TypeDec: DecType = {
     <start:@L> "type" <name:Identifier> <args:TypeArgs> <end:@R> => DecType::NoInherits{name, args, span: Span::new(start, end)}
 };
 
-pub PropertyList: Vec<(DecVar, Expr)> = {
-    <start:@L> <first:Assign> ";" <rest:PropertyList> <end:@R> => make_list(first, rest),
-    => vec![]
+pub FunctionType: Node = {
+    <start:@L> <d:FunctionDec> <body:BlockExpr> <end:@R> => make_function(d, body, start, end),
+    <start:@L> <d:FunctionDec> "=>" <body:Expr> ";" <end:@R> => make_function(d, body, start, end)
+};
+
+pub NodeTypeList: (Vec<(DecVar, Expr)>, Vec<Node>) = {
+    <start:@L> <node:FunctionType> <value:NodeTypeList> <end:@R> => make_node_type_func(node, value),
+    <start:@L> <node:Assign> ";" <value:NodeTypeList> <end:@R> => make_node_type_prop(node, value),
+    <start:@L> <node:FunctionType> <end:@R> => (vec![], vec![node]),
+    <start:@L> <node:Assign> ";" <end:@R> => (vec![node], vec![])
 }
 
 pub Type: Node = {
-    <start:@L> <dec:TypeDec> "{" <properties:PropertyList> <functions:FunctionList> "}" <end:@R> => Node::Type{d: dec, properties, functions, span: Span::new(start, end)}
+    <start:@L> <dec:TypeDec> "{" <nodes:NodeTypeList> "}" <end:@R> => make_type(dec, nodes, start, end)
 }
 
 // Protocols 
@@ -92,13 +99,9 @@ pub ProtocolDec: DecProtocol = {
     <start:@L> "protocol" <name:Identifier> <end:@R> => DecProtocol::NoExtends{name, span: Span::new(start, end)}
 };
 
-pub ProtocolFunction: DecFunc = {
-    <start:@L> <name:Identifier> <args:FunctionArgs> ":" <type_v:Identifier> ";" <end:@R> => DecFunc::WithType{name, args, type_v, span: Span::new(start, end)}
-};
-
 pub ProtocolFunctionList: Vec<DecFunc> = {
-    <start:@L> <first:ProtocolFunction> <rest:ProtocolFunctionList> <end:@R> => make_list(first, rest),
-    <start:@L> <function:ProtocolFunction> <end:@R> => vec![function]
+    <start:@L> <first:FunctionDec> ";" <rest:ProtocolFunctionList> <end:@R> => make_list(first, rest),
+    <start:@L> <function:FunctionDec> ";" <end:@R> => vec![function]
 }
 
 pub Protocol: Node = {
@@ -142,7 +145,7 @@ pub LetExpr: Expr = {
 };
 
 pub AssignExpr: Expr = {
-    <start:@L> <v:Identifier> ":=" <expr:AritExpr> <end:@R> => Expr::Assign{variable:v, expr:Box::new(expr), span:Span::new(start, end)}
+    <start:@L> <expr_set:Atom> ":=" <expr:AritExpr> <end:@R> => Expr::Assign{expr_set:Box::new(expr_set), expr:Box::new(expr), span:Span::new(start, end)}
 };
 
 // if else expressions
@@ -191,8 +194,8 @@ pub StringExpr: Expr = {
 // Boolean expressions
 
 pub BoolExpr: Expr = {
-    <start:@L> <left:BoolExpr> "&&" <right:BoolTerm> <end:@R> => make_binary_op(left, BinaryOp::And, right, start, end),
-    <start:@L> <left:BoolExpr> "||" <right:BoolTerm> <end:@R> => make_binary_op(left, BinaryOp::Or, right, start, end),
+    <start:@L> <left:BoolExpr> "&" <right:BoolTerm> <end:@R> => make_binary_op(left, BinaryOp::And, right, start, end),
+    <start:@L> <left:BoolExpr> "|" <right:BoolTerm> <end:@R> => make_binary_op(left, BinaryOp::Or, right, start, end),
     <start:@L> <expr:BoolTerm> <end:@R> => expr
 };
 
@@ -223,6 +226,7 @@ pub AritExpr: Expr = {
     <start:@L> <left:AritExpr> "+" <right:AritTerm> <end:@R> => make_binary_op(left, BinaryOp::Add, right, start, end),
     <start:@L> <left:AritExpr> "-" <right:AritTerm> <end:@R> => make_binary_op(left, BinaryOp::Subtract, right, start, end),
     <start:@L> "-" <expr:AritTerm> <end:@R> => make_unary_op(expr, UnaryOp::Negate, start, end),
+    <start:@L> "+" <expr:AritTerm> <end:@R> => expr,
     <start:@L> <expr:AritTerm> <end:@R> => expr
 };
 
@@ -252,7 +256,8 @@ pub Atom: Expr = {
     <start:@L> <expr:Vector> <end:@R> => expr,
     <start:@L> <expr:PropertyExpr> <end:@R> => expr,
     <start:@L> <expr:PropertyCall> <end:@R> => expr,
-    <start:@L> <expr:NewType> <end:@R> => expr
+    <start:@L> <expr:NewType> <end:@R> => expr,
+    <start:@L> <expr:Index> <end:@R> => expr
 };
 
 pub Variable: Expr = {
@@ -270,12 +275,16 @@ pub FunctionCall: Expr = {
 };
 
 pub VecExpr: Expr = {
-    <start:@L> "[" <expr:Expr> "for" <v:Identifier> "in" <iterable:Expr> "]" <end:@R> => Expr::VecExpr{expr: Box::new(expr), variable: v, iterable: Box::new(iterable), span: Span::new(start, end)}
+    <start:@L> "[" <expr:Expr> "||" <v:Identifier> "in" <iterable:Expr> "]" <end:@R> => Expr::VecExpr{expr: Box::new(expr), variable: v, iterable: Box::new(iterable), span: Span::new(start, end)}
 };
 
 
 pub PropertyExpr: Expr = {
     <start:@L> <expr:Atom> "." <s:Identifier> <end:@R> => Expr::Property{expr: Box::new(expr), name: s, span: Span::new(start, end)}
+}
+
+pub Index: Expr = {
+    <start:@L> <expr_arr:Atom> "[" <expr:Expr> "]" <end:@R> => Expr::Index{expr_arr: Box::new(expr_arr), expr: Box::new(expr), span: Span::new(start, end)}
 }
 
 pub PropertyCall: Expr = {

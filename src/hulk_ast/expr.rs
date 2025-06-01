@@ -30,7 +30,7 @@ pub enum Expr {
         span: Span,
     },
     Assign {
-        variable: String,
+        expr_set: Box<Expr>,
         expr: Box<Expr>,
         span: Span,
     },
@@ -76,6 +76,11 @@ pub enum Expr {
         args: Vec<Expr>,
         span: Span,
     },
+    Index {
+        expr_arr: Box<Expr>,
+        expr: Box<Expr>,
+        span: Span,
+    },
 }
 
 impl Expr {
@@ -98,7 +103,8 @@ impl Expr {
             | Expr::Let { span, .. }
             | Expr::Property { span, .. }
             | Expr::PropertyCall { span, .. }
-            | Expr::NewType { span, .. } => span,
+            | Expr::NewType { span, .. }
+            | Expr::Index { span, .. } => span,
         }
     }
 }
