@@ -4,7 +4,7 @@ use super::{Expr, Span};
 pub enum DecVar {
     WithType {
         name: String,
-        type_v: String,
+        type_v: ImpType,
         span: Span,
     },
     NoType {
@@ -17,6 +17,20 @@ impl DecVar {
     pub fn span(&self) -> &Span {
         match self {
             DecVar::WithType { span, .. } | DecVar::NoType { span, .. } => span,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum ImpType {
+    WithVec { imp_type: Box<ImpType>, span: Span },
+    Literal { name: String, span: Span },
+}
+
+impl ImpType {
+    pub fn span(&self) -> &Span {
+        match self {
+            ImpType::WithVec { span, .. } | ImpType::Literal { span, .. } => span,
         }
     }
 }
@@ -71,7 +85,7 @@ pub enum DecFunc {
     WithType {
         name: String,
         args: Vec<DecVar>,
-        type_v: String,
+        type_v: ImpType,
         span: Span,
     },
     NoType {

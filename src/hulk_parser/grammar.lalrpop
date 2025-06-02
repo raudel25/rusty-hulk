@@ -27,9 +27,14 @@ pub Assign: (DecVar, Expr) = {
     <start:@L> <v:DecVar> "=" <expr:Expr> <end:@R> => (v, expr)
 };
 
+pub ImpType: ImpType = {
+    <start:@L> <name:Identifier> <end:@R> => ImpType::Literal{name, span: Span::new(start, end)},
+    <start:@L> "[" <imp_type:ImpType> "]" <end:@R> => ImpType::WithVec{imp_type: Box::new(imp_type), span: Span::new(start, end)}
+};
+
 pub DecVar: DecVar = {
     <start:@L> <name:Identifier> <end:@R> => DecVar::NoType{name, span:Span::new(start, end)},
-    <start:@L> <name:Identifier> ":" <type_v:Identifier> <end:@R> => DecVar::WithType{name, type_v, span:Span::new(start, end)},
+    <start:@L> <name:Identifier> ":" <type_v:ImpType> <end:@R> => DecVar::WithType{name, type_v, span:Span::new(start, end)},
 };
 
 pub DecVarList: Vec<DecVar> = {
@@ -45,7 +50,7 @@ pub FunctionArgs: Vec<DecVar> = {
 };
 
 pub FunctionDec: DecFunc = {
-    <start:@L> <name:Identifier> <args:FunctionArgs> ":" <type_v:Identifier> <end:@R> => DecFunc::WithType{name, args, type_v, span: Span::new(start, end)},
+    <start:@L> <name:Identifier> <args:FunctionArgs> ":" <type_v:ImpType> <end:@R> => DecFunc::WithType{name, args, type_v, span: Span::new(start, end)},
     <start:@L> <name:Identifier> <args:FunctionArgs> <end:@R> => DecFunc::NoType{name, args, span: Span::new(start, end)}
 };
 
@@ -257,7 +262,9 @@ pub Atom: Expr = {
     <start:@L> <expr:PropertyExpr> <end:@R> => expr,
     <start:@L> <expr:PropertyCall> <end:@R> => expr,
     <start:@L> <expr:NewType> <end:@R> => expr,
-    <start:@L> <expr:Index> <end:@R> => expr
+    <start:@L> <expr:Index> <end:@R> => expr,
+    <start:@L> <expr:Is> <end:@R> => expr,
+    <start:@L> <expr:As> <end:@R> => expr
 };
 
 pub Variable: Expr = {
@@ -287,6 +294,14 @@ pub Index: Expr = {
     <start:@L> <expr_arr:Atom> "[" <expr:Expr> "]" <end:@R> => Expr::Index{expr_arr: Box::new(expr_arr), expr: Box::new(expr), span: Span::new(start, end)}
 }
 
+pub As: Expr = {
+    <start:@L> <expr:Atom> "as" <imp_type:ImpType> <end:@R> => Expr::As{expr: Box::new(expr), imp_type, span: Span::new(start, end)}
+}
+
+pub Is: Expr = {
+    <start:@L> <expr:Atom> "is" <imp_type:ImpType> <end:@R> => Expr::Is{expr: Box::new(expr), imp_type, span: Span::new(start, end)}
+}
+
 pub PropertyCall: Expr = {
     <start:@L> <expr:Atom> "." <s:Identifier> "(" <args:ExprList> ")" <end:@R> => make_property_call(expr, s, args, start, end),
     <start:@L> <expr:Atom> "." <s:Identifier> "("  ")" <end:@R> => make_property_call(expr, s, vec![], start, end)
@@ -300,7 +315,7 @@ pub NewType: Expr = {
 // Literals
 
 pub Identifier: String = {
-    <s:r"(_|[a-zA-Z])(_|[a-zA-Z0-9])*"> => s.to_string()
+    <s:"Identifier"> => s.to_string()
 }
 
 pub Vector: Expr = {
@@ -309,7 +324,7 @@ pub Vector: Expr = {
 }
 
 pub Number: Expr = {
-    <start:@L> <s:r"(0|([1-9][0-9]*))((\.|e\+|e\-|e)[0-9]+)?"> <end:@R> => Expr::Number(s.to_string(), Span::new(start, end))
+    <start:@L> <s:"Number"> <end:@R> => Expr::Number(s.to_string(), Span::new(start, end))
 };
 
 pub Boolean: Expr = {
@@ -318,6 +333,74 @@ pub Boolean: Expr = {
 };
 
 pub String: Expr = {
-    <start:@L> <s:r#""([^"\\]|\\[nrt"\\])*""#>  <end:@R> => Expr::String(s.to_string(), Span::new(start, end)),
-    <start:@L> <s:r#"'([^'\\]|\\[nrt'\\])*'"#>  <end:@R> => Expr::String(s.to_string(), Span::new(start, end))
+    <start:@L> <s:"String">  <end:@R> => Expr::String(s.to_string(), Span::new(start, end)),
+}
+
+// Lexer
+
+match {            
+    r"(\s|\n|\t|\r)*" => { },
+    r"//[^\n\r]*[\n\r]*" => { },
+    r"/\*[^*]*\*+(?:[^/*][^*]*\*+)*/" => { },  
+
+    "=" => "=",
+    ":=" => ":=",
+
+    "." => ".",    
+    ":"=>":",
+    ","=>",",
+    ";" => ";",
+    "||" => "||",
+
+    "@" => "@",
+    "@@" => "@@",
+    
+    "&" => "&",
+    "|" => "|",
+    "!" => "!",
+    "==" => "==",
+    "!=" => "!=",
+    "<" => "<",
+    ">" => ">",
+    ">=" => ">=",
+    "<=" => "<=",
+    
+    "+" => "+",
+    "-" => "-",
+    "*" => "*",
+    "/" => "/",
+    "^" => "^",
+    "%" => "%",
+    
+    "("=>"(",
+    ")"=>")",
+    "[" => "[",
+    "]" => "]",
+    "{"=>"{",
+    "}"=>"}",
+    
+    "=>"=>"=>",
+
+    "type" => "type",
+    "inherits" => "inherits",
+    "function" => "function",
+    "protocol" => "protocol",
+    "extends" => "extends",
+    "for" => "for",
+    "in" => "in",
+    "while" => "while",
+    "let" => "let",
+    "elif" => "elif",
+    "if" => "if",
+    "else" => "else",
+    "is" => "is",
+    "as" => "as",
+    "new" => "new",
+
+    "true" => "true",
+    "false" => "false",   
+
+    r"(_|[a-zA-Z])(_|[a-zA-Z0-9])*" => "Identifier",
+    r"(0|([1-9][0-9]*))((\.|e\+|e\-|e)[0-9]+)?" => "Number",
+    r#"("([^"\\]|\\[nrt"\\])*")|('([^'\\]|\\[nrt'\\])*')"# => "String",
 }

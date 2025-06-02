@@ -154,6 +154,7 @@ fn test_12() {
              /* klsdvmkm +/**-//9++ 
     //         lkdnkn;2333@@@334667; */
     //         hello := 34 + 4;
+    2+2;
     ";
 
     assert!(hulk_parser::parse_input(code).is_ok())

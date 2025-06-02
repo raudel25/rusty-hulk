@@ -1,4 +1,4 @@
-use super::{span::Span, BinaryOp, DecVar, UnaryOp};
+use super::{span::Span, BinaryOp, DecVar, ImpType, UnaryOp};
 
 #[derive(Debug, Clone)]
 pub enum Expr {
@@ -81,6 +81,16 @@ pub enum Expr {
         expr: Box<Expr>,
         span: Span,
     },
+    As {
+        expr: Box<Expr>,
+        imp_type: ImpType,
+        span: Span,
+    },
+    Is {
+        expr: Box<Expr>,
+        imp_type: ImpType,
+        span: Span,
+    },
 }
 
 impl Expr {
@@ -104,7 +114,9 @@ impl Expr {
             | Expr::Property { span, .. }
             | Expr::PropertyCall { span, .. }
             | Expr::NewType { span, .. }
-            | Expr::Index { span, .. } => span,
+            | Expr::Index { span, .. }
+            | Expr::Is { span, .. }
+            | Expr::As { span, .. } => span,
         }
     }
 }
