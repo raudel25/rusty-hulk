@@ -19,14 +19,28 @@ impl PartialEq for HulkType<'_> {
 impl Eq for HulkType<'_> {}
 
 impl<'a> HulkType<'a> {
-    pub fn new(name: String, father: Option<&'a HulkType>) -> Self {
+    pub fn new(name: String) -> Self {
         Self {
             name,
-            father,
+            father: None,
             protocols: vec![],
             functions: vec![],
             properties: vec![], // Inicializa las propiedades como un vector vacío
         }
+    }
+
+    pub fn new_with_father(name: String, father: &'a HulkType) -> Self {
+        Self {
+            name,
+            father: Some(father),
+            protocols: vec![],
+            functions: vec![],
+            properties: vec![], // Inicializa las propiedades como un vector vacío
+        }
+    }
+
+    pub fn set_father(&mut self, father: Option<&'a HulkType<'a>>) {
+        self.father = father;
     }
 
     pub fn add_protocol(&mut self, protocol: &'a HulkType<'a>) {

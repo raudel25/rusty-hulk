@@ -1,7 +1,7 @@
 use super::HulkType;
 
 pub struct HulkFunction<'a> {
-    pub name: String,
+    pub name: &'a String,
     pub parameters: Vec<Option<&'a HulkType<'a>>>,
     pub return_type: Option<&'a HulkType<'a>>,
 }
@@ -16,7 +16,7 @@ impl Eq for HulkFunction<'_> {}
 
 impl<'a> HulkFunction<'a> {
     pub fn new(
-        name: String,
+        name: &'a String,
         parameters: Vec<Option<&'a HulkType>>,
         return_type: Option<&'a HulkType>,
     ) -> Self {

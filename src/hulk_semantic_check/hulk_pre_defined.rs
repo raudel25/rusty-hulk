@@ -5,34 +5,46 @@ pub fn hulk_pre_defined() -> (
     Vec<&'static HulkType<'static>>,
     Vec<&'static HulkFunction<'static>>,
 ) {
-    let object = leak_type(HulkType::new("Object".to_string(), None));
-    let string = leak_type(HulkType::new("String".to_string(), Some(object)));
-    let number = leak_type(HulkType::new("Number".to_string(), Some(object)));
-    let boolean = leak_type(HulkType::new("Boolean".to_string(), Some(object)));
-    let iterable = leak_type(HulkType::new("Iterable".to_string(), None));
+    let object = leak_type(HulkType::new("Object".to_string()));
+    let string = leak_type(HulkType::new_with_father("String".to_string(), object));
+    let number = leak_type(HulkType::new_with_father("Number".to_string(), object));
+    let boolean = leak_type(HulkType::new_with_father("Boolean".to_string(), object));
+    let iterable = leak_type(HulkType::new("Iterable".to_string()));
 
     let equals = leak_function(HulkFunction::new(
-        "equals".to_string(),
+        leak_name("equals"),
         vec![Some(object)],
         Some(boolean),
     ));
     let to_string = leak_function(HulkFunction::new(
-        "toString".to_string(),
+        leak_name("toString"),
         vec![],
         Some(string),
     ));
     let hash = leak_function(HulkFunction::new(
-        "hash".to_string(),
+        leak_name("hash"),
         vec![Some(object)],
         Some(number),
     ));
 
-    let next = leak_function(HulkFunction::new("next".to_string(), vec![], Some(boolean)));
-    let current = leak_function(HulkFunction::new("current".to_string(), vec![], Some(object)));
-    let reset = leak_function(HulkFunction::new("reset".to_string(), vec![], Some(boolean)));
+    let next = leak_function(HulkFunction::new(
+        leak_name("next"),
+        vec![],
+        Some(boolean),
+    ));
+    let current = leak_function(HulkFunction::new(
+        leak_name("current"),
+        vec![],
+        Some(object),
+    ));
+    let reset = leak_function(HulkFunction::new(
+        leak_name("reset"),
+        vec![],
+        Some(boolean),
+    ));
 
     let print = leak_function(HulkFunction::new(
-        "print".to_string(),
+        leak_name("print"),
         vec![Some(object)],
         Some(object),
     ));
@@ -46,6 +58,10 @@ pub fn hulk_pre_defined() -> (
         vec![iterable],
         vec![print],
     )
+}
+
+fn leak_name(name: &str) -> &'static String {
+    Box::leak(Box::new(name.to_string()))
 }
 
 fn leak_type(type_box: HulkType<'static>) -> &'static HulkType<'static> {
