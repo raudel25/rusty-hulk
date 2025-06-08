@@ -1,84 +1,68 @@
-use super::{HulkFunction, HulkType};
+use super::{HulkFunction, HulkFunctionRef, HulkType, HulkTypeRef};
+use std::cell::RefCell;
+use std::rc::Rc;
 
-// pub fn hulk_pre_defined() -> (
-//     Vec<&'static HulkType<'static>>,
-//     Vec<&'static HulkType<'static>>,
-//     Vec<&'static HulkFunction<'static>>,
-// ) {
-//     let object = leak_type(HulkType::new("Object".to_string()));
-//     let string = leak_type(HulkType::new_with_father("String".to_string(), object));
-//     let number = leak_type(HulkType::new_with_father("Number".to_string(), object));
-//     let boolean = leak_type(HulkType::new_with_father("Boolean".to_string(), object));
-//     let iterable = leak_type(HulkType::new("Iterable".to_string()));
+pub fn hulk_pre_defined() -> (Vec<HulkTypeRef>, Vec<HulkTypeRef>, Vec<HulkFunctionRef>) {
+    let object = new_type("Object");
+    let string = new_type_with_father("String", &object);
+    let number = new_type_with_father("Number", &object);
+    let boolean = new_type_with_father("Boolean", &object);
+    let iterable = new_type("Iterable");
 
-//     let equals = leak_function(HulkFunction::new(
-//         leak_name("equals"),
-//         vec![Some(object)],
-//         Some(boolean),
-//     ));
-//     let to_string = leak_function(HulkFunction::new(
-//         leak_name("toString"),
-//         vec![],
-//         Some(string),
-//     ));
-//     let hash = leak_function(HulkFunction::new(
-//         leak_name("hash"),
-//         vec![Some(object)],
-//         Some(number),
-//     ));
+    let equals = new_function(
+        "equals",
+        vec![("object".to_string(), Some(object.clone()))],
+        Some(boolean.clone()),
+    );
+    let to_string = new_function("toString", vec![], Some(string.clone()));
+    let hash = new_function("hash", vec![], Some(number.clone()));
 
-//     let next = leak_function(HulkFunction::new(
-//         leak_name("next"),
-//         vec![],
-//         Some(boolean),
-//     ));
-//     let current = leak_function(HulkFunction::new(
-//         leak_name("current"),
-//         vec![],
-//         Some(object),
-//     ));
-//     let reset = leak_function(HulkFunction::new(
-//         leak_name("reset"),
-//         vec![],
-//         Some(boolean),
-//     ));
+    let next = new_function("next", vec![], Some(boolean.clone()));
+    let current = new_function("current", vec![], Some(object.clone()));
+    let reset = new_function("reset", vec![], Some(boolean.clone()));
 
-//     let print = leak_function(HulkFunction::new(
-//         leak_name("print"),
-//         vec![Some(object)],
-//         Some(object),
-//     ));
+    let print = new_function(
+        "print",
+        vec![("object".to_string(), Some(object.clone()))],
+        Some(object.clone()),
+    );
 
-//     // Mutación segura encapsulada
-//     add_methods(object, &[equals, to_string, hash]);
-//     add_methods(iterable, &[next, current, reset]);
+    add_methods(&object, &[equals.clone(), to_string.clone(), hash.clone()]);
+    add_methods(&iterable, &[next.clone(), current.clone(), reset.clone()]);
 
-//     (
-//         vec![object, string, number, boolean],
-//         vec![iterable],
-//         vec![print],
-//     )
-// }
+    (
+        vec![object, string, number, boolean],
+        vec![iterable],
+        vec![print],
+    )
+}
 
-// fn leak_name(name: &str) -> &'static String {
-//     Box::leak(Box::new(name.to_string()))
-// }
+fn new_type(name: &str) -> HulkTypeRef {
+    Rc::new(RefCell::new(HulkType::new(name.to_string())))
+}
 
-// fn leak_type(type_box: HulkType<'static>) -> &'static HulkType<'static> {
-//     Box::leak(Box::new(type_box))
-// }
+fn new_type_with_father(name: &str, father: &HulkTypeRef) -> HulkTypeRef {
+    Rc::new(RefCell::new(HulkType::new_with_father(
+        name.to_string(),
+        father.clone(),
+    )))
+}
 
-// fn leak_function(func_box: HulkFunction<'static>) -> &'static HulkFunction<'static> {
-//     Box::leak(Box::new(func_box))
-// }
+fn new_function(
+    name: &str,
+    args: Vec<(String, Option<HulkTypeRef>)>,
+    return_type: Option<HulkTypeRef>,
+) -> HulkFunctionRef {
+    Rc::new(RefCell::new(HulkFunction::new(
+        name.to_string(),
+        args,
+        return_type,
+    )))
+}
 
-// fn add_methods(target: &'static HulkType<'static>, funcs: &[&'static HulkFunction<'static>]) {
-//     unsafe {
-//         let mutable = (target as *const HulkType as *mut HulkType<'static>)
-//             .as_mut()
-//             .unwrap();
-//         // for f in funcs {
-//         //     mutable.add_function(**f);
-//         // }
-//     }
-// }
+fn add_methods(target: &HulkTypeRef, funcs: &[HulkFunctionRef]) {
+    let mut target_borrow = target.borrow_mut();
+    for f in funcs {
+        target_borrow.add_function_ref(f.clone());
+    }
+}

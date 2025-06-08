@@ -65,6 +65,11 @@ impl HulkType {
             .insert(function.name.clone(), HulkFunction::new_ref(function));
     }
 
+    pub fn add_function_ref(&mut self, function: HulkFunctionRef) {
+        self.functions
+            .insert(function.clone().borrow().name.clone(), function);
+    }
+
     pub fn get_function(&self, name: &str) -> Option<HulkFunctionRef> {
         self.functions.get(name).cloned()
     }

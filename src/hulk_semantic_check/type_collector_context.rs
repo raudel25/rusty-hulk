@@ -29,6 +29,18 @@ impl TypeCollectorContext {
         self.protocols.insert(name, HulkType::new_ref(protocol));
     }
 
+    pub fn add_type_ref(&mut self, name: String, hulk_type: HulkTypeRef) {
+        self.types.insert(name, hulk_type);
+    }
+
+    pub fn add_function_ref(&mut self, name: String, function: HulkFunctionRef) {
+        self.functions.insert(name, function);
+    }
+
+    pub fn add_protocol_ref(&mut self, name: String, protocol: HulkTypeRef) {
+        self.protocols.insert(name, protocol);
+    }
+
     pub fn get_type(&self, name: &str) -> Option<HulkTypeRef> {
         self.types.get(name).cloned()
     }
