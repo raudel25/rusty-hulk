@@ -19,6 +19,12 @@ impl DecVar {
             DecVar::WithType { span, .. } | DecVar::NoType { span, .. } => span,
         }
     }
+
+    pub fn name(&self) -> &String {
+        match self {
+            DecVar::WithType { name, .. } | DecVar::NoType { name, .. } => name,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -57,6 +63,12 @@ impl DecType {
             DecType::WithInherits { span, .. } | DecType::NoInherits { span, .. } => span,
         }
     }
+
+    pub fn name(&self) -> &String {
+        match self {
+            DecType::WithInherits { name, .. } | DecType::NoInherits { name, .. } => name,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -76,6 +88,12 @@ impl DecProtocol {
     pub fn span(&self) -> &Span {
         match self {
             DecProtocol::WithExtends { span, .. } | DecProtocol::NoExtends { span, .. } => span,
+        }
+    }
+
+    pub fn name(&self) -> &String {
+        match self {
+            DecProtocol::WithExtends { name, .. } | DecProtocol::NoExtends { name, .. } => name,
         }
     }
 }
@@ -99,6 +117,12 @@ impl DecFunc {
     pub fn span(&self) -> &Span {
         match self {
             DecFunc::WithType { span, .. } | DecFunc::NoType { span, .. } => span,
+        }
+    }
+
+    pub fn name(&self) -> &String {
+        match self {
+            DecFunc::WithType { name, .. } | DecFunc::NoType { name, .. } => name,
         }
     }
 }

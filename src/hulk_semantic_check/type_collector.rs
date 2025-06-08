@@ -1,51 +1,9 @@
-use std::collections::HashMap;
-
 use crate::hulk_visitor::NodeVisitor;
 
-use super::{HulkFunction, HulkType, SemanticError};
-
-pub struct TypeCollectorContext {
-    pub types: HashMap<String, HulkType<'static>>,
-    pub functions: HashMap<String, HulkFunction<'static>>,
-    pub protocols: HashMap<String, HulkType<'static>>,
-}
-
-impl TypeCollectorContext {
-    pub fn new() -> Self {
-        Self {
-            types: HashMap::new(),
-            functions: HashMap::new(),
-            protocols: HashMap::new(),
-        }
-    }
-
-    pub fn add_type(&mut self, name: String, hulk_type: HulkType<'static>) {
-        self.types.insert(name, hulk_type);
-    }
-
-    pub fn add_function(&mut self, name: String, function: HulkFunction<'static>) {
-        self.functions.insert(name, function);
-    }
-
-    pub fn add_protocol(&mut self, name: String, protocol: HulkType<'static>) {
-        self.protocols.insert(name, protocol);
-    }
-
-    pub fn get_type(&self, name: &str) -> Option<&HulkType<'static>> {
-        self.types.get(name)
-    }
-
-    pub fn get_function(&self, name: &str) -> Option<&HulkFunction<'static>> {
-        self.functions.get(name)
-    }
-
-    pub fn get_protocol(&self, name: &str) -> Option<&HulkType<'static>> {
-        self.protocols.get(name)
-    }
-}
+use super::{HulkType, SemanticError, TypeCollectorContext};
 
 pub struct TypeCollector<'a> {
-    pub context: &'a mut TypeCollectorContext,
+    context: &'a mut TypeCollectorContext,
 }
 
 impl<'a> TypeCollector<'a> {
@@ -87,6 +45,9 @@ impl NodeVisitor<Result<(), SemanticError>> for TypeCollector<'_> {
                     ));
                 }
 
+                self.context
+                    .add_type(name.clone(), HulkType::new(name.clone()));
+
                 Ok(())
             }
         }
@@ -109,6 +70,9 @@ impl NodeVisitor<Result<(), SemanticError>> for TypeCollector<'_> {
                         span.clone(),
                     ));
                 }
+
+                self.context
+                    .add_protocol(name.clone(), HulkType::new(name.clone()));
 
                 Ok(())
             }
