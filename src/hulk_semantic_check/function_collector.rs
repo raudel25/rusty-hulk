@@ -1,6 +1,8 @@
 use crate::hulk_visitor::NodeVisitor;
 
-use super::{HulkFunction, HulkTypeRef, SemanticError, TypeCollectorContext};
+use super::{
+    visit_dec_var, visit_imp_type, HulkFunction, HulkTypeRef, SemanticError, TypeCollectorContext,
+};
 
 pub struct FunctionCollector<'a> {
     context: &'a mut TypeCollectorContext,
@@ -21,14 +23,8 @@ impl<'a> FunctionCollector<'a> {
         self.errors
     }
 
-    fn visit_dec_var(&self, d: &crate::hulk_ast::DecVar) -> (String, Option<HulkTypeRef>) {
-        match d {
-            crate::hulk_ast::DecVar::WithType { name, type_v, span } => todo!(),
-            crate::hulk_ast::DecVar::NoType { name, span } => todo!(),
-        }
-    }
-
-    fn visit_dec_func(&mut self, d: &crate::hulk_ast::DecFunc, is_protocol: bool) -> bool {
+    fn visit_dec_func(&mut self, d: &crate::hulk_ast::DecFunc) -> bool {
+        let mut ok = true;
         if self
             .current_type
             .clone()
@@ -39,67 +35,59 @@ impl<'a> FunctionCollector<'a> {
         {
             self.errors.push(SemanticError::new(
                 format!(
-                    "Function declared outside of a {}",
-                    if is_protocol { "protocol" } else { "type" }
+                    "Function declared outside of a {} {}",
+                    if self.current_type.clone().unwrap().borrow().is_protocol {
+                        "protocol"
+                    } else {
+                        "type"
+                    },
+                    self.current_type.clone().unwrap().borrow().name
                 ),
                 d.span().clone(),
             ));
-            return false;
+            ok = false;
         }
 
+        let type_v = match d {
+            crate::hulk_ast::DecFunc::WithType { type_v, span, .. } => {
+                let r = visit_imp_type(self.context, type_v, span);
+                if r.is_err() {
+                    self.errors.push(r.clone().err().unwrap());
+                    ok = false;
+
+                    None
+                } else {
+                    Some(r.unwrap())
+                }
+            }
+            crate::hulk_ast::DecFunc::NoType { .. } => None,
+        };
+
         match d {
-            crate::hulk_ast::DecFunc::WithType {
-                name,
-                args,
-                type_v,
-                span: _,
-            } => {
-                let value = HulkFunction::new(
-                    name.clone(),
-                    args.iter()
-                        .map(|d| self.visit_dec_var(d))
-                        .collect::<Vec<_>>(),
-                    None,
-                );
+            crate::hulk_ast::DecFunc::WithType { name, args, .. }
+            | crate::hulk_ast::DecFunc::NoType { name, args, .. } => {
+                let mut value = vec![];
+
+                args.iter().for_each(|d| {
+                    let r = visit_dec_var(self.context, d);
+                    if r.is_err() {
+                        self.errors.push(r.err().unwrap());
+                        ok = false;
+                    } else {
+                        value.push(r.unwrap())
+                    }
+                });
+
+                let value = HulkFunction::new(name.clone(), value, type_v);
 
                 self.current_type
                     .clone()
                     .unwrap()
                     .borrow_mut()
                     .add_function(value);
-
-                true
-            }
-            crate::hulk_ast::DecFunc::NoType { name, args, span } => {
-                if is_protocol {
-                    self.errors.push(SemanticError::new(
-                        format!(
-                            "Return type of a function '{}' cannot be declared in a protocol",
-                            name
-                        ),
-                        span.clone(),
-                    ));
-
-                    let value = HulkFunction::new(
-                        name.clone(),
-                        args.iter()
-                            .map(|d| self.visit_dec_var(d))
-                            .collect::<Vec<_>>(),
-                        None,
-                    );
-
-                    self.current_type
-                        .clone()
-                        .unwrap()
-                        .borrow_mut()
-                        .add_function(value);
-
-                    return false;
-                }
-
-                true
             }
         }
+        ok
     }
 }
 
@@ -114,7 +102,7 @@ impl<'a> NodeVisitor<bool> for FunctionCollector<'a> {
         _: &crate::hulk_ast::Expr,
         _: &crate::hulk_ast::Span,
     ) -> bool {
-        self.visit_dec_func(d, false)
+        self.visit_dec_func(d)
     }
 
     fn visit_type(
@@ -177,7 +165,7 @@ impl<'a> NodeVisitor<bool> for FunctionCollector<'a> {
 
         functions
             .iter()
-            .for_each(|f| ok = ok || self.visit_dec_func(f, true));
+            .for_each(|f| ok = ok || self.visit_dec_func(f));
 
         ok = ok
             || match d {

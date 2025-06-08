@@ -1,4 +1,5 @@
 mod function_collector;
+mod helper;
 mod hulk_function;
 mod hulk_pre_defined;
 mod hulk_type;
@@ -7,6 +8,7 @@ mod type_collector;
 mod type_collector_context;
 
 pub use function_collector::*;
+pub use helper::*;
 pub use hulk_function::*;
 pub use hulk_pre_defined::*;
 pub use hulk_type::*;

@@ -52,4 +52,12 @@ impl TypeCollectorContext {
     pub fn get_protocol(&self, name: &str) -> Option<HulkTypeRef> {
         self.protocols.get(name).cloned()
     }
+
+    pub fn is_valid_hulk_type(&self, name: &str) -> bool {
+        self.types.contains_key(name) || self.protocols.contains_key(name)
+    }
+
+    pub fn get_hulk_type(&self, name: &str) -> Option<HulkTypeRef> {
+        self.get_type(name).or(self.get_protocol(name))
+    }
 }

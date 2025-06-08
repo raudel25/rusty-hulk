@@ -6,6 +6,7 @@ pub type HulkTypeRef = Rc<RefCell<HulkType>>;
 
 pub struct HulkType {
     pub name: String,
+    pub is_protocol: bool,
     father: Option<HulkTypeRef>,
     new_function: Option<HulkFunctionRef>,
     protocols: Vec<HulkTypeRef>,
@@ -22,9 +23,10 @@ impl PartialEq for HulkType {
 impl Eq for HulkType {}
 
 impl HulkType {
-    pub fn new(name: String) -> Self {
+    pub fn new(name: String, is_protocol: bool) -> Self {
         Self {
             name,
+            is_protocol,
             father: None,
             new_function: None,
             protocols: vec![],
@@ -33,9 +35,10 @@ impl HulkType {
         }
     }
 
-    pub fn new_with_father(name: String, father: HulkTypeRef) -> Self {
+    pub fn new_with_father(name: String, father: HulkTypeRef, is_protocol: bool) -> Self {
         Self {
             name,
+            is_protocol,
             father: Some(father),
             new_function: None,
             protocols: vec![],

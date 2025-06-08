@@ -3,11 +3,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 pub fn hulk_pre_defined() -> (Vec<HulkTypeRef>, Vec<HulkTypeRef>, Vec<HulkFunctionRef>) {
-    let object = new_type("Object");
-    let string = new_type_with_father("String", &object);
-    let number = new_type_with_father("Number", &object);
-    let boolean = new_type_with_father("Boolean", &object);
-    let iterable = new_type("Iterable");
+    let object = new_type("Object",false);
+    let string = new_type_with_father("String", &object, false);
+    let number = new_type_with_father("Number", &object, false);
+    let boolean = new_type_with_father("Boolean", &object,false);
+    let iterable = new_type("Iterable", true);
 
     let equals = new_function(
         "equals",
@@ -37,14 +37,15 @@ pub fn hulk_pre_defined() -> (Vec<HulkTypeRef>, Vec<HulkTypeRef>, Vec<HulkFuncti
     )
 }
 
-fn new_type(name: &str) -> HulkTypeRef {
-    Rc::new(RefCell::new(HulkType::new(name.to_string())))
+fn new_type(name: &str, is_protocol: bool) -> HulkTypeRef {
+    Rc::new(RefCell::new(HulkType::new(name.to_string(), is_protocol)))
 }
 
-fn new_type_with_father(name: &str, father: &HulkTypeRef) -> HulkTypeRef {
+fn new_type_with_father(name: &str, father: &HulkTypeRef, is_protocol: bool) -> HulkTypeRef {
     Rc::new(RefCell::new(HulkType::new_with_father(
         name.to_string(),
         father.clone(),
+        is_protocol,
     )))
 }
 
