@@ -1,8 +1,8 @@
+use std::collections::HashSet;
+
 use crate::hulk_visitor::NodeVisitor;
 
-use super::{
-    visit_dec_var, visit_imp_type, HulkFunction, HulkTypeRef, SemanticError, TypeCollectorContext,
-};
+use super::{visit_dec_var, visit_imp_type, HulkFunction, HulkType, HulkTypeRef, SemanticError, TypeCollectorContext};
 
 pub struct FunctionCollector<'a> {
     context: &'a mut TypeCollectorContext,
@@ -17,10 +17,6 @@ impl<'a> FunctionCollector<'a> {
             current_type: None,
             errors: vec![],
         }
-    }
-
-    pub fn get_errors(self) -> Vec<SemanticError> {
-        self.errors
     }
 
     fn visit_dec_func(&mut self, d: &crate::hulk_ast::DecFunc) -> bool {
@@ -88,6 +84,44 @@ impl<'a> FunctionCollector<'a> {
             }
         }
         ok
+    }
+
+    pub fn detect_father_cycle(&self) -> bool {
+        let mut err = false;
+
+        let mut mask: HashSet<String> = HashSet::new();
+
+        for t in &self.context.get_types() {
+            if mask.contains(&t.borrow().name) {
+                continue;
+            }
+
+            err = err || t.borrow().detect_father_cycle(&mut mask);
+        }
+
+        for p in &self.context.get_protocols() {
+            if mask.contains(&p.borrow().name) {
+                continue;
+            }
+
+            err = err || p.borrow().detect_father_cycle(&mut mask);
+        }
+
+        err
+    }
+
+    pub fn collect_protols_in_type(&self) {
+        for t in &self.context.get_types() {
+            for p in &self.context.get_protocols() {
+                if t.borrow().get_protocol(&p.borrow().name).is_some() {
+                    continue;
+                }
+
+                if HulkType::can_collect_protocol_in_type(t, p) {
+                    t.borrow_mut().add_protocol(p.clone());
+                }
+            }
+        }
     }
 }
 

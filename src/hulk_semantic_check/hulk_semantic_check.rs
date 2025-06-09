@@ -1,7 +1,10 @@
 use super::{
-    collect_protols_in_type, detect_father_cycle, hulk_pre_defined, FunctionCollector, SemanticError, TypeCollector, TypeCollectorContext
+    hulk_pre_defined, FunctionCollector, SemanticError, TypeCollector, TypeCollectorContext,
 };
-use crate::{hulk_ast::{Node, Span}, hulk_visitor::NodeVisitor};
+use crate::{
+    hulk_ast::{Node, Span},
+    hulk_visitor::NodeVisitor,
+};
 
 pub fn hulk_semantic_check(program: &Vec<Node>) -> Result<(), Vec<SemanticError>> {
     let mut context = TypeCollectorContext::new();
@@ -71,17 +74,17 @@ fn collect_functions(
     let mut errors: Vec<SemanticError> = vec![];
 
     if !visitor.errors.is_empty() {
-        errors.extend(visitor.errors);
+        errors.extend(visitor.errors.clone());
     }
 
-    if detect_father_cycle(context) {
+    if visitor.detect_father_cycle() {
         errors.push(SemanticError::new(
             "Cycle detected in types".to_string(),
             Span::default(),
         ));
     }
 
-    collect_protols_in_type(context);
+    visitor.collect_protols_in_type();
 
     if errors.is_empty() {
         Ok(())
