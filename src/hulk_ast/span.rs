@@ -9,6 +9,10 @@ impl Span {
         Self { start, end }
     }
 
+    pub fn default() -> Self {
+        Self { start: 0, end: 0 }
+    }
+
     pub fn combine(start: &Span, end: &Span) -> Self {
         Self {
             start: start.start,

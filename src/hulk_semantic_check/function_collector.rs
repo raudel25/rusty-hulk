@@ -7,7 +7,7 @@ use super::{
 pub struct FunctionCollector<'a> {
     context: &'a mut TypeCollectorContext,
     current_type: Option<HulkTypeRef>,
-    errors: Vec<SemanticError>,
+    pub errors: Vec<SemanticError>,
 }
 
 impl<'a> FunctionCollector<'a> {

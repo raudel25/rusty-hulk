@@ -4,7 +4,7 @@ use super::{HulkType, SemanticError, TypeCollectorContext};
 
 pub struct TypeCollector<'a> {
     context: &'a mut TypeCollectorContext,
-    errors: Vec<SemanticError>,
+    pub errors: Vec<SemanticError>,
 }
 
 impl<'a> TypeCollector<'a> {
