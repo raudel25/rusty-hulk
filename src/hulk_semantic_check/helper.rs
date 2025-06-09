@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use crate::hulk_ast::Span;
 
 use super::{HulkFunction, HulkType, HulkTypeRef, SemanticError, TypeCollectorContext};
@@ -82,3 +84,41 @@ pub fn create_vector(context: &mut TypeCollectorContext, inner_type: HulkTypeRef
 
     value
 }
+
+pub fn detect_father_cycle(context: &TypeCollectorContext) -> bool {
+    let mut err = false;
+
+    let mut mask: HashSet<String> = HashSet::new();
+
+    for t in &context.get_types() {
+        if mask.contains(&t.borrow().name) {
+            continue;
+        }
+
+        err = err || t.borrow().detect_father_cycle(&mut mask);
+    }
+
+    for p in &context.get_protocols() {
+        if mask.contains(&p.borrow().name) {
+            continue;
+        }
+
+        err = err || p.borrow().detect_father_cycle(&mut mask);
+    }
+
+    err
+}
+
+// pub fn collect_protols_in_type(context: &TypeCollectorContext) {
+//     for t in &context.get_types() {
+//         for p in &context.get_protocols() {
+//             if t.borrow().get_protocol(&p.borrow().name).is_some() {
+//                 continue;
+//             }
+
+//             if HulkType::can_collect_protocol_in_type(t, p) {
+//                 t.borrow_mut().add_protocol(p.clone());
+//             }
+//         }
+//     }
+// }

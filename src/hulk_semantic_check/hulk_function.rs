@@ -6,7 +6,7 @@ pub type HulkFunctionRef = Rc<RefCell<HulkFunction>>;
 
 pub struct HulkFunction {
     pub name: String,
-    args: Vec<(String, Option<HulkTypeRef>)>,
+    pub args: Vec<(String, Option<HulkTypeRef>)>,
     pub return_type: Option<HulkTypeRef>,
 }
 
@@ -41,12 +41,11 @@ impl HulkFunction {
         }
         for (i, param) in self.args.iter().enumerate() {
             if let Some(param_type) = &param.1 {
-                if !param_type.borrow().is_subtype_of(exprs[i].clone()) {
+                if !param_type.borrow().is_subtype_of(&exprs[i]) {
                     return false;
                 }
             } else {
-                // If the parameter is None, we assume it can accept any type
-                continue;
+                return false;
             }
         }
         true

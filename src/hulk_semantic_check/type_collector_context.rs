@@ -17,6 +17,18 @@ impl TypeCollectorContext {
         }
     }
 
+    pub fn get_types(&self) -> Vec<HulkTypeRef> {
+        self.types.values().cloned().collect()
+    }
+
+    pub fn get_protocols(&self) -> Vec<HulkTypeRef> {
+        self.protocols.values().cloned().collect()
+    }
+
+    pub fn get_functions(&self) -> Vec<HulkFunctionRef> {
+        self.functions.values().cloned().collect()
+    }
+
     pub fn add_type(&mut self, name: String, hulk_type: HulkType) {
         self.types.insert(name, HulkType::new_ref(hulk_type));
     }
