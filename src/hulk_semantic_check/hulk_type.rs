@@ -9,7 +9,7 @@ pub struct HulkType {
     pub is_protocol: bool,
     father: Option<HulkTypeRef>,
     new_function: Option<HulkFunctionRef>,
-    protocols: Vec<HulkTypeRef>,
+    protocols: HashMap<String, HulkTypeRef>,
     functions: HashMap<String, HulkFunctionRef>,
     properties: Vec<(String, HulkTypeRef)>,
 }
@@ -29,7 +29,7 @@ impl HulkType {
             is_protocol,
             father: None,
             new_function: None,
-            protocols: vec![],
+            protocols: HashMap::new(),
             functions: HashMap::new(),
             properties: vec![], // Inicializa las propiedades como un vector vacío
         }
@@ -41,7 +41,7 @@ impl HulkType {
             is_protocol,
             father: Some(father),
             new_function: None,
-            protocols: vec![],
+            protocols: HashMap::new(),
             functions: HashMap::new(),
             properties: vec![], // Inicializa las propiedades como un vector vacío
         }
@@ -60,7 +60,8 @@ impl HulkType {
     }
 
     pub fn add_protocol(&mut self, protocol: HulkTypeRef) {
-        self.protocols.push(protocol);
+        self.protocols
+            .insert(protocol.clone().borrow().name.clone(), protocol);
     }
 
     pub fn add_function(&mut self, function: HulkFunction) {
@@ -94,24 +95,32 @@ impl HulkType {
         ancestors
     }
 
-    pub fn is_subtype_of(&self, other: HulkTypeRef) -> bool {
+    pub fn get_functions(&self) -> Vec<HulkFunctionRef> {
+        self.functions.values().cloned().collect()
+    }
+
+    pub fn get_protocols(&self) -> Vec<HulkTypeRef> {
+        self.protocols.values().cloned().collect()
+    }
+
+    pub fn is_subtype_of(&self, other: &HulkTypeRef) -> bool {
         if self.name == other.borrow().name {
             return true;
         }
         if let Some(ref father) = self.father {
-            if father.borrow().is_subtype_of(other.clone()) {
+            if father.borrow().is_subtype_of(&other) {
                 return true;
             }
         }
-        for protocol in &self.protocols {
-            if protocol.borrow().is_subtype_of(other.clone()) {
+        for protocol in &self.get_protocols() {
+            if protocol.borrow().is_subtype_of(&other) {
                 return true;
             }
         }
         false
     }
 
-    pub fn minimum_subtype<'b>(a: HulkTypeRef, b: HulkTypeRef) -> Option<HulkTypeRef> {
+    pub fn minimum_subtype<'b>(a: &HulkTypeRef, b: &HulkTypeRef) -> Option<HulkTypeRef> {
         let ancestors_a = a.borrow().get_ancestors();
         let ancestors_b = b.borrow().get_ancestors();
         for ancestor_a in &ancestors_a {
