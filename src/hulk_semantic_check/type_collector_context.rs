@@ -53,6 +53,18 @@ impl TypeCollectorContext {
         self.protocols.get(name).cloned()
     }
 
+    pub fn get_types(&self) -> Vec<HulkTypeRef> {
+        self.types.values().cloned().collect()
+    }
+
+    pub fn get_protocols(&self) -> Vec<HulkTypeRef> {
+        self.protocols.values().cloned().collect()
+    }
+
+    pub fn get_functions(&self) -> Vec<HulkFunctionRef> {
+        self.functions.values().cloned().collect()
+    }
+
     pub fn is_valid_hulk_type(&self, name: &str) -> bool {
         self.types.contains_key(name) || self.protocols.contains_key(name)
     }

@@ -1,4 +1,4 @@
-use std::{cell::RefCell, collections::HashMap, rc::Rc, vec};
+use std::{cell::RefCell, collections::{HashMap, HashSet}, rc::Rc, vec};
 
 use super::{HulkFunction, HulkFunctionRef};
 
@@ -134,5 +134,24 @@ impl HulkType {
         //TODO: protocols
 
         None
+    }
+
+    pub fn detect_father_cycle(&self, mask: &mut HashSet<String>) -> bool {
+        if mask.contains(&self.name) {
+            return true;
+        }
+
+        if self.father.is_none() {
+            return false;
+        }
+
+        mask.insert(self.name.clone());
+
+        return self
+            .father
+            .clone()
+            .unwrap()
+            .borrow()
+            .detect_father_cycle(mask);
     }
 }
