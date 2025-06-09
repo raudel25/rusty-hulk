@@ -6,7 +6,7 @@ pub type HulkFunctionRef = Rc<RefCell<HulkFunction>>;
 
 pub struct HulkFunction {
     pub name: String,
-    args: Vec<(String, Option<HulkTypeRef>)>,
+    pub args: Vec<(String, Option<HulkTypeRef>)>,
     pub return_type: Option<HulkTypeRef>,
 }
 

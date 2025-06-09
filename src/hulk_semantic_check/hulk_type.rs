@@ -1,4 +1,9 @@
-use std::{cell::RefCell, collections::{HashMap, HashSet}, rc::Rc, vec};
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+    rc::Rc,
+    vec,
+};
 
 use super::{HulkFunction, HulkFunctionRef};
 
@@ -62,6 +67,10 @@ impl HulkType {
     pub fn add_protocol(&mut self, protocol: HulkTypeRef) {
         self.protocols
             .insert(protocol.clone().borrow().name.clone(), protocol);
+    }
+
+    pub fn get_protocol(&self, name: &str) -> Option<HulkTypeRef> {
+        self.protocols.get(name).cloned()
     }
 
     pub fn add_function(&mut self, function: HulkFunction) {
@@ -153,5 +162,54 @@ impl HulkType {
             .unwrap()
             .borrow()
             .detect_father_cycle(mask);
+    }
+
+    pub fn can_collect_protocol_in_type(t: &HulkTypeRef, p: &HulkTypeRef) -> bool {
+        for f in &p.borrow().get_functions() {
+            let ft = t.borrow().get_function(&f.borrow().name);
+
+            if ft.clone().is_none() || ft.clone().unwrap().borrow().return_type.is_none() {
+                return false;
+            }
+
+            if ft
+                .clone()
+                .unwrap()
+                .borrow()
+                .args
+                .iter()
+                .any(|v| v.1.is_none())
+            {
+                return false;
+            }
+
+            let exprs: Vec<HulkTypeRef> = ft
+                .clone()
+                .unwrap()
+                .borrow()
+                .args
+                .iter()
+                .map(|v| v.1.clone().unwrap())
+                .collect();
+
+            if !f.borrow().can_evaluate(exprs) {
+                return false;
+            }
+            
+            if ft.clone().unwrap().borrow().return_type.is_none()
+                || !f
+                    .clone()
+                    .borrow()
+                    .return_type
+                    .clone()
+                    .unwrap()
+                    .borrow()
+                    .is_subtype_of(&ft.clone().unwrap().borrow().return_type.clone().unwrap())
+            {
+                return false;
+            }
+        }
+
+        true
     }
 }

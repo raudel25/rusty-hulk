@@ -108,3 +108,17 @@ pub fn detect_father_cycle(context: &TypeCollectorContext) -> bool {
 
     err
 }
+
+pub fn collect_protols_in_type(context: &TypeCollectorContext) {
+    for t in &context.get_types() {
+        for p in &context.get_protocols() {
+            if t.borrow().get_protocol(&p.borrow().name).is_some() {
+                continue;
+            }
+
+            if HulkType::can_collect_protocol_in_type(t, p) {
+                t.borrow_mut().add_protocol(p.clone());
+            }
+        }
+    }
+}
