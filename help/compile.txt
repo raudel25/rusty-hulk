@@ -1,0 +1,20 @@
+HULK Compile Command
+
+USAGE:
+    hulk compile <file>
+
+DESCRIPTION:
+    Compiles a HULK source file (.hulk) and checks for syntax
+    and semantic errors. If compilation is successful, the program
+    is ready to be executed.
+
+ARGUMENTS:
+    <file>    Path to the .hulk source file to compile
+
+EXAMPLES:
+    hulk compile program.hulk
+    hulk compile src/main.hulk
+
+EXIT CODES:
+    0    Compilation successful
+    1    Compilation failed (syntax or semantic errors)

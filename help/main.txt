@@ -1,0 +1,21 @@
+HULK Language Compiler and Interpreter
+
+USAGE:
+    hulk <COMMAND> [ARGUMENTS]
+
+COMMANDS:
+    compile <file>    Compile a .hulk source file
+    run <file>        Compile and run a .hulk source file
+
+OPTIONS:
+    -h, --help        Show this help message
+    -v, --version     Show version information
+        --help <cmd>  Show help for a specific command
+
+EXAMPLES:
+    hulk compile program.hulk     # Compile program.hulk
+    hulk run program.hulk         # Compile and run program.hulk
+    hulk --help compile           # Show help for compile command
+
+For more information about a specific command, use:
+    hulk --help <command>

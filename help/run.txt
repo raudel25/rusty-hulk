@@ -1,0 +1,19 @@
+HULK Run Command
+
+USAGE:
+    hulk run <file>
+
+DESCRIPTION:
+    Compiles and executes a HULK source file. This command first
+    compiles the source file, and if successful, runs the program.
+
+ARGUMENTS:
+    <file>    Path to the .hulk source file to run
+
+EXAMPLES:
+    hulk run program.hulk
+    hulk run examples/hello.hulk
+
+EXIT CODES:
+    0    Program executed successfully
+    1    Compilation or execution failed
