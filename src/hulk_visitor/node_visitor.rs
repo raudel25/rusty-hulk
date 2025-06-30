@@ -12,6 +12,7 @@ pub trait NodeVisitor<R> {
                 span,
             } => self.visit_type(d, properties, functions, span),
             Node::Protocol { d, functions, span } => self.visit_protocol(d, functions, span),
+            Node::Error { .. } => todo!(),
         }
     }
 

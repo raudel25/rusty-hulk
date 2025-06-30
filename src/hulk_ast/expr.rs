@@ -94,7 +94,7 @@ pub enum Expr {
 }
 
 impl Expr {
-    pub fn span(&self) -> &Span {
+    pub fn span(&self) -> Span {
         match self {
             Expr::BinaryOp { span, .. }
             | Expr::UnaryOp { span, .. }
@@ -116,7 +116,7 @@ impl Expr {
             | Expr::NewType { span, .. }
             | Expr::Index { span, .. }
             | Expr::Is { span, .. }
-            | Expr::As { span, .. } => span,
+            | Expr::As { span, .. } => span.clone(),
         }
     }
 }

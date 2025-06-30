@@ -19,15 +19,17 @@ pub enum Node {
         functions: Vec<DecFunc>,
         span: Span,
     },
+    Error,
 }
 
 impl Node {
-    pub fn span(&self) -> &Span {
+    pub fn span(self) -> Span {
         match self {
             Node::Expression(expr) => expr.span(),
             Node::Function { span, .. } => span,
             Node::Type { span, .. } => span,
             Node::Protocol { span, .. } => span,
+            Node::Error {} => Span::default(),
         }
     }
 }

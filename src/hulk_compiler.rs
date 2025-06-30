@@ -1,5 +1,6 @@
 use std::fs;
 use crate::{hulk_parser, hulk_semantic_check};
+use crate::hulk_parser::CustomParseError;
 use crate::hulk_semantic_check::SemanticError;
 
 fn read_file(path: &str) -> Result<String, std::io::Error> {
@@ -34,6 +35,14 @@ fn display_semantic_error(semantic_error: SemanticError, program_str: &str)-> St
     )
 }
 
+fn display_parser_error(parser_error: CustomParseError, program_str: &str)-> String {
+    let (line, col) = get_line_col_from_offset(program_str, parser_error.span.start);
+    format!(
+        "Parser error at line {}, column {}: {}",
+        line, col, parser_error.message
+    )
+}
+
 pub fn hulk_compile(path: &str) -> bool {
     println!("Compiling {}", path);
 
@@ -55,7 +64,13 @@ fn compile_internal(path: &str) -> Result<(), String> {
         .map_err(|e| format!("Failed to read file: {}\nError: {}", path, e))?;
 
     let program_ast = hulk_parser::parse_input(&program_str)
-        .map_err(|e| format!("Compilation failed: parse error\nError: {}", e))?;
+        .map_err(|parser_errors|{
+            let mut error_msg = String::from("Compilation failed: parser errors found");
+            for error in parser_errors {
+                error_msg.push_str(&format!("\n{}", display_parser_error(error, &program_str)));
+            }
+            error_msg
+        })?;
 
     hulk_semantic_check::semantic_check(&program_ast)
         .map_err(|semantic_errors| {

@@ -1,4 +1,5 @@
 use crate::hulk_ast::{BinaryOp, DecFunc, DecType, DecVar, Expr, Node, Span, UnaryOp};
+use crate::hulk_parser::CustomParseError;
 
 pub fn make_binary_op(l: Expr, op: BinaryOp, r: Expr, start: usize, end: usize) -> Expr {
     Expr::BinaryOp {
@@ -21,7 +22,7 @@ pub fn make_loop_expr(d: (String, String, Expr), expr: Expr, start: usize, end: 
     let (loop_type, variable, iterable) = d;
     match loop_type.as_str() {
         "for" => Expr::For {
-            variable: variable,
+            variable,
             iterable: Box::new(iterable),
             expr: Box::new(expr),
             span: Span::new(start, end),
@@ -133,4 +134,36 @@ pub fn make_program(l: Vec<Node>, expr: Node, r: Vec<Node>) -> Vec<Node> {
     list.push(expr);
     list.extend(r);
     list
+}
+
+
+pub fn new_parser_error(
+    errors: &mut Vec<CustomParseError>,
+    message: &str,
+    start: usize,
+    end: usize,
+) {
+    errors.push(CustomParseError {
+        message: message.to_string(),
+        span: Span::new(start, end),
+    });
+}
+pub fn new_parser_error_node(
+    errors: &mut Vec<CustomParseError>,
+    message: &str,
+    start: usize,
+    end: usize,
+) -> Node {
+    new_parser_error(errors, message, start, end);
+    Node::Error
+}
+
+pub fn new_parser_error_dec_func(
+    errors: &mut Vec<CustomParseError>,
+    message: &str,
+    start: usize,
+    end: usize,
+) -> DecFunc {
+    new_parser_error(errors, message, start, end);
+    DecFunc::Error
 }

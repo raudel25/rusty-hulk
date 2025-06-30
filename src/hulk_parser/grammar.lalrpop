@@ -1,8 +1,7 @@
 use crate::hulk_ast::*;
 use crate::hulk_parser::*;
 
-grammar;
-
+grammar(errors: &mut Vec<CustomParseError>);
 // Program
 
 pub Program: Vec<Node> = {
@@ -11,7 +10,8 @@ pub Program: Vec<Node> = {
 
 pub NodeExpr: Node = {
     <start:@L> <expr:Expr> <end:@R> => Node::Expression(expr),
-    <start:@L> <expr:Expr> ";" <end:@R> => Node::Expression(expr)
+    <start:@L> <expr:Expr> ";" <end:@R> => Node::Expression(expr),
+    <start:@L> ! <end:@R> => new_parser_error_node(errors, "Expected expression", start, end)
 }
 
 pub NodeList: Vec<Node> = {
@@ -51,13 +51,18 @@ pub FunctionArgs: Vec<DecVar> = {
 
 pub FunctionDec: DecFunc = {
     <start:@L> <name:Identifier> <args:FunctionArgs> ":" <type_v:ImpType> <end:@R> => DecFunc::WithType{name, args, type_v, span: Span::new(start, end)},
+    <start:@L> <name:Identifier> <args:FunctionArgs> ":" ! <end:@R> => new_parser_error_dec_func(errors, "Expected type declaration after ':'", start, end),
     <start:@L> <name:Identifier> <args:FunctionArgs> <end:@R> => DecFunc::NoType{name, args, span: Span::new(start, end)}
 };
 
 pub Function: Node = {
     <start:@L> "function" <d:FunctionDec> <body:BlockExpr> <end:@R> => make_function(d, body, start, end),
-    <start:@L> "function" <d:FunctionDec> "=>" <body:Expr> ";" <end:@R> => make_function(d, body, start, end)
-};
+    <start:@L> "function" <d:FunctionDec> "=>" <body:Expr> ";" <end:@R> => make_function(d, body, start, end),
+    <start:@L> "function" <d:FunctionDec> "=>" <body:Expr> ! <end:@R> => new_parser_error_node(errors, "Expected ';' after expression body", start, end),
+    <start:@L> "function" <d:FunctionDec> "=>" ! <end:@R> => new_parser_error_node(errors, "Expected function expression body", start, end),
+    <start:@L> "function" <d:FunctionDec> ! <end:@R> => new_parser_error_node(errors, "Expected function body or '=>'", start, end),
+    <start:@L> "function" ! <end:@R> => new_parser_error_node(errors, "Expected function declaration", start, end)
+}
 
 pub FunctionList: Vec<Node> = {
     <start:@L> <first:Function> ";" <rest:FunctionList> <end:@R> => make_list(first, rest),
@@ -89,12 +94,14 @@ pub FunctionType: Node = {
 pub NodeTypeList: (Vec<(DecVar, Expr)>, Vec<Node>) = {
     <start:@L> <node:FunctionType> <value:NodeTypeList> <end:@R> => make_node_type_func(node, value),
     <start:@L> <node:Assign> ";" <value:NodeTypeList> <end:@R> => make_node_type_prop(node, value),
-    <start:@L> <node:FunctionType> <end:@R> => (vec![], vec![node]),
-    <start:@L> <node:Assign> ";" <end:@R> => (vec![node], vec![])
+    <start:@L> <end:@R> => (vec![], vec![]),
 }
 
 pub Type: Node = {
-    <start:@L> <dec:TypeDec> "{" <nodes:NodeTypeList> "}" <end:@R> => make_type(dec, nodes, start, end)
+    <start:@L> <dec:TypeDec> "{" <nodes:NodeTypeList> "}" <end:@R> => make_type(dec, nodes, start, end),
+    <start:@L> <dec:TypeDec> "{" <nodes:NodeTypeList> ! <end:@R> => new_parser_error_node(errors, "Expected '}' after type body", start, end),
+    <start:@L> <dec:TypeDec> ! <nodes:NodeTypeList> "}" <end:@R> => new_parser_error_node(errors, "Expected '{' before type body", start, end),
+    //<start:@L> <dec:TypeDec> ! <end:@R> => new_parser_error_node(errors, "Expected type body", start, end),
 }
 
 // Protocols 
@@ -106,11 +113,18 @@ pub ProtocolDec: DecProtocol = {
 
 pub ProtocolFunctionList: Vec<DecFunc> = {
     <start:@L> <first:FunctionDec> ";" <rest:ProtocolFunctionList> <end:@R> => make_list(first, rest),
-    <start:@L> <function:FunctionDec> ";" <end:@R> => vec![function]
+    <start:@L> <function:FunctionDec> ";" <end:@R> => vec![function],
+    <start:@L> <function:FunctionDec> ! <end:@R> => {
+        new_parser_error(errors, "Expected ';' after function declaration", start, end);
+        vec![function] },
 }
 
 pub Protocol: Node = {
-    <start:@L> <dec:ProtocolDec> "{" <functions:ProtocolFunctionList> "}" <end:@R> => Node::Protocol{d: dec, functions, span: Span::new(start, end)}
+    <start:@L> <dec:ProtocolDec> "{" <functions:ProtocolFunctionList> "}" <end:@R> => Node::Protocol{d: dec, functions, span: Span::new(start, end)},
+    <start:@L> <dec:ProtocolDec> "{" <functions:ProtocolFunctionList> ! <end:@R> => new_parser_error_node(errors, "Expected protocol body", start, end),
+    <start:@L> <dec:ProtocolDec> "{" ! "}" <end:@R> => new_parser_error_node(errors, "Protocol body is empty", start, end),
+    <start:@L> <dec:ProtocolDec> ! <functions:ProtocolFunctionList> "}" <end:@R> => new_parser_error_node(errors, "Expected protocol body", start, end),
+  //  <start:@L> <dec:ProtocolDec> ! <end:@R> => new_parser_error_node(errors, "Expected protocol body", start, end)
 }
 
 // Expressions
