@@ -1,4 +1,4 @@
-use super::{span::Span, BinaryOp, DecVar, ImpType, UnaryOp};
+use super::{span::Span, BinaryOp, DecVar, Error, ImpType, UnaryOp};
 
 #[derive(Debug, Clone)]
 pub enum Expr {
@@ -25,7 +25,7 @@ pub enum Expr {
     },
     VecExpr {
         expr: Box<Expr>,
-        variable: String,
+        variable: DecVar,
         iterable: Box<Expr>,
         span: Span,
     },
@@ -41,7 +41,7 @@ pub enum Expr {
         span: Span,
     },
     For {
-        variable: String,
+        d: DecVar,
         iterable: Box<Expr>,
         expr: Box<Expr>,
         span: Span,
@@ -91,6 +91,7 @@ pub enum Expr {
         imp_type: ImpType,
         span: Span,
     },
+    Error,
 }
 
 impl Expr {
@@ -117,6 +118,13 @@ impl Expr {
             | Expr::Index { span, .. }
             | Expr::Is { span, .. }
             | Expr::As { span, .. } => span.clone(),
+            _ => Span::default(),
         }
+    }
+}
+
+impl Error for Expr {
+    fn error() -> Self {
+        Expr::Error
     }
 }

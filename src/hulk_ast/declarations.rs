@@ -1,4 +1,4 @@
-use super::{Expr, Span};
+use super::{Error, Expr, Span};
 
 #[derive(Debug, Clone)]
 pub enum DecVar {
@@ -11,19 +11,28 @@ pub enum DecVar {
         name: String,
         span: Span,
     },
+    Error
 }
 
 impl DecVar {
-    pub fn span(&self) -> &Span {
+    pub fn span(&self) -> Span {
         match self {
-            DecVar::WithType { span, .. } | DecVar::NoType { span, .. } => span,
+            DecVar::WithType { span, .. } | DecVar::NoType { span, .. } => span.clone(),
+            _ => Span::default(),
         }
     }
 
-    pub fn name(&self) -> &String {
+    pub fn name(&self) -> String {
         match self {
-            DecVar::WithType { name, .. } | DecVar::NoType { name, .. } => name,
+            DecVar::WithType { name, .. } | DecVar::NoType { name, .. } => name.clone(),
+            _ => "".to_string(),
         }
+    }
+}
+
+impl Error for DecVar {
+    fn error() -> Self {
+        DecVar::Error
     }
 }
 
@@ -31,13 +40,21 @@ impl DecVar {
 pub enum ImpType {
     WithVec { imp_type: Box<ImpType>, span: Span },
     Literal { name: String, span: Span },
+    Error,
 }
 
 impl ImpType {
-    pub fn span(&self) -> &Span {
+    pub fn span(&self) -> Span {
         match self {
-            ImpType::WithVec { span, .. } | ImpType::Literal { span, .. } => span,
+            ImpType::WithVec { span, .. } | ImpType::Literal { span, .. } => span.clone(),
+            _ => Span::default(),
         }
+    }
+}
+
+impl Error for ImpType {
+    fn error() -> Self {
+        ImpType::Error
     }
 }
 
@@ -117,15 +134,21 @@ pub enum DecFunc {
 impl DecFunc {
     pub fn span(self) -> Span {
         match self {
-            DecFunc::WithType { span, .. } | DecFunc::NoType { span, .. }  => span.clone(),
-            _ => Span::default()
+            DecFunc::WithType { span, .. } | DecFunc::NoType { span, .. } => span.clone(),
+            _ => Span::default(),
         }
     }
 
     pub fn name(self) -> String {
         match self {
             DecFunc::WithType { name, .. } | DecFunc::NoType { name, .. } => name.clone(),
-            _=> String::from(""),
+            _ => String::from(""),
         }
+    }
+}
+
+impl Error for DecFunc{
+    fn error() -> Self {
+        DecFunc::Error
     }
 }

@@ -1,4 +1,4 @@
-use crate::hulk_ast::{BinaryOp, DecFunc, DecType, DecVar, Expr, Node, Span, UnaryOp};
+use crate::hulk_ast::{BinaryOp, DecFunc, DecType, DecVar, Error, Expr, Node, Span, UnaryOp};
 use crate::hulk_parser::CustomParseError;
 
 pub fn make_binary_op(l: Expr, op: BinaryOp, r: Expr, start: usize, end: usize) -> Expr {
@@ -18,11 +18,16 @@ pub fn make_unary_op(expr: Expr, op: UnaryOp, start: usize, end: usize) -> Expr 
     }
 }
 
-pub fn make_loop_expr(d: (String, String, Expr), expr: Expr, start: usize, end: usize) -> Expr {
-    let (loop_type, variable, iterable) = d;
+pub fn make_loop_expr(
+    d: (String, Option<DecVar>, Expr),
+    expr: Expr,
+    start: usize,
+    end: usize,
+) -> Expr {
+    let (loop_type, d, iterable) = d;
     match loop_type.as_str() {
         "for" => Expr::For {
-            variable,
+            d: d.unwrap(),
             iterable: Box::new(iterable),
             expr: Box::new(expr),
             span: Span::new(start, end),
@@ -136,8 +141,20 @@ pub fn make_program(l: Vec<Node>, expr: Node, r: Vec<Node>) -> Vec<Node> {
     list
 }
 
+pub fn new_parser_error<T: Error>(
+    errors: &mut Vec<CustomParseError>,
+    message: &str,
+    start: usize,
+    end: usize,
+) -> T {
+    errors.push(CustomParseError {
+        message: message.to_string(),
+        span: Span::new(start, end),
+    });
+    T::error()
+}
 
-pub fn new_parser_error(
+pub fn new_parser_error_void(
     errors: &mut Vec<CustomParseError>,
     message: &str,
     start: usize,
@@ -147,23 +164,4 @@ pub fn new_parser_error(
         message: message.to_string(),
         span: Span::new(start, end),
     });
-}
-pub fn new_parser_error_node(
-    errors: &mut Vec<CustomParseError>,
-    message: &str,
-    start: usize,
-    end: usize,
-) -> Node {
-    new_parser_error(errors, message, start, end);
-    Node::Error
-}
-
-pub fn new_parser_error_dec_func(
-    errors: &mut Vec<CustomParseError>,
-    message: &str,
-    start: usize,
-    end: usize,
-) -> DecFunc {
-    new_parser_error(errors, message, start, end);
-    DecFunc::Error
 }

@@ -11,7 +11,7 @@ pub Program: Vec<Node> = {
 pub NodeExpr: Node = {
     <start:@L> <expr:Expr> <end:@R> => Node::Expression(expr),
     <start:@L> <expr:Expr> ";" <end:@R> => Node::Expression(expr),
-    <start:@L> ! <end:@R> => new_parser_error_node(errors, "Expected expression", start, end)
+    <start:@L> ! <end:@R> => new_parser_error::<Node>(errors, "Expected expression", start, end)
 }
 
 pub NodeList: Vec<Node> = {
@@ -24,48 +24,76 @@ pub NodeList: Vec<Node> = {
 // Commons
 
 pub Assign: (DecVar, Expr) = {
-    <start:@L> <v:DecVar> "=" <expr:Expr> <end:@R> => (v, expr)
+    <start:@L> <v:DecVar> "=" <expr:Expr> <end:@R> => (v, expr),
+    <start:@L> <v:DecVar> "=" ! <end:@R> => {
+        new_parser_error_void(errors, "Expected expression after '='", start, end);
+        (v, Expr::Error)
+    },
+    <start:@L> <v:DecVar> ! <end:@R> => {
+        new_parser_error_void(errors, "Expected '=' after variable declaration", start, end);
+        (v, Expr::Error)
+    }
 };
 
 pub ImpType: ImpType = {
     <start:@L> <name:Identifier> <end:@R> => ImpType::Literal{name, span: Span::new(start, end)},
-    <start:@L> "[" <imp_type:ImpType> "]" <end:@R> => ImpType::WithVec{imp_type: Box::new(imp_type), span: Span::new(start, end)}
+    <start:@L> "[" <imp_type:ImpType> "]" <end:@R> => ImpType::WithVec{imp_type: Box::new(imp_type), span: Span::new(start, end)},
+    <start:@L> "[" <imp_type:ImpType> ! <end:@R> => new_parser_error::<ImpType>(errors, "Expected ']' after implicit type", start, end),
+    <start:@L> "[" ! <end:@R> => new_parser_error::<ImpType>(errors, "Expected implicit type after '['", start, end),
 };
 
 pub DecVar: DecVar = {
     <start:@L> <name:Identifier> <end:@R> => DecVar::NoType{name, span:Span::new(start, end)},
     <start:@L> <name:Identifier> ":" <type_v:ImpType> <end:@R> => DecVar::WithType{name, type_v, span:Span::new(start, end)},
+    <start:@L> <name:Identifier> ":" ! <end:@R> => new_parser_error::<DecVar>(errors, "Expected implicit type after ':'", start, end)
+
 };
 
 pub DecVarList: Vec<DecVar> = {
     <start:@L> <first:DecVar> "," <rest:DecVarList> <end:@R> => make_list(first, rest),
-    <start:@L> <first:DecVar> <end:@R> => vec![first]
+    <start:@L> <first:DecVar> ! <rest:DecVarList> <end:@R> => {
+        new_parser_error_void(errors, "Expected ',' after variable declaration", start, end);
+        make_list(first, rest)
+    },
+    <start:@L> <first:DecVar> <rest:DecVarList> => vec![first]
+};
+
+pub DecVarListOrEmpty : Vec<DecVar> = {
+    <start:@L> <list:DecVarList> <end:@R> => list,
+    => vec![]
 };
 
 // Functions
 
 pub FunctionArgs: Vec<DecVar> = {
-    <start:@L> "(" <args:DecVarList> ")" <end:@R> => args,
-    <start:@L> "(" ")" <end:@R> => vec![]
+    <start:@L> "(" <args:DecVarListOrEmpty> ")" <end:@R> => args,
+    <start:@L> "(" <args:DecVarListOrEmpty> ! <end:@R> => {
+        new_parser_error_void(errors, "Expected ')' after function arguments", start, end);
+        args
+    }
 };
 
 pub FunctionDec: DecFunc = {
     <start:@L> <name:Identifier> <args:FunctionArgs> ":" <type_v:ImpType> <end:@R> => DecFunc::WithType{name, args, type_v, span: Span::new(start, end)},
-    <start:@L> <name:Identifier> <args:FunctionArgs> ":" ! <end:@R> => new_parser_error_dec_func(errors, "Expected type declaration after ':'", start, end),
+    <start:@L> <name:Identifier> <args:FunctionArgs> ":" ! <end:@R> => new_parser_error::<DecFunc>(errors, "Expected type declaration after ':'", start, end),
     <start:@L> <name:Identifier> <args:FunctionArgs> <end:@R> => DecFunc::NoType{name, args, span: Span::new(start, end)}
 };
 
 pub Function: Node = {
     <start:@L> "function" <d:FunctionDec> <body:BlockExpr> <end:@R> => make_function(d, body, start, end),
     <start:@L> "function" <d:FunctionDec> "=>" <body:Expr> ";" <end:@R> => make_function(d, body, start, end),
-    <start:@L> "function" <d:FunctionDec> "=>" <body:Expr> ! <end:@R> => new_parser_error_node(errors, "Expected ';' after expression body", start, end),
-    <start:@L> "function" <d:FunctionDec> "=>" ! <end:@R> => new_parser_error_node(errors, "Expected function expression body", start, end),
-    <start:@L> "function" <d:FunctionDec> ! <end:@R> => new_parser_error_node(errors, "Expected function body or '=>'", start, end),
-    <start:@L> "function" ! <end:@R> => new_parser_error_node(errors, "Expected function declaration", start, end)
+    <start:@L> "function" <d:FunctionDec> "=>" <body:Expr> ! <end:@R> => new_parser_error::<Node>(errors, "Expected ';' after expression body", start, end),
+    <start:@L> "function" <d:FunctionDec> "=>" ! <end:@R> => new_parser_error::<Node>(errors, "Expected function expression body", start, end),
+    <start:@L> "function" <d:FunctionDec> ! <end:@R> => new_parser_error::<Node>(errors, "Expected function body or '=>'", start, end),
+    <start:@L> "function" ! <end:@R> => new_parser_error::<Node>(errors, "Expected function declaration", start, end)
 }
 
 pub FunctionList: Vec<Node> = {
     <start:@L> <first:Function> ";" <rest:FunctionList> <end:@R> => make_list(first, rest),
+    <start:@L> <first:Function> ! <rest:FunctionList> <end:@R> => {
+        new_parser_error_void(errors, "Expected ';' after function declaration", start, end);
+        make_list(first, rest)
+    },
     => vec![]
 }
 
@@ -73,6 +101,10 @@ pub FunctionList: Vec<Node> = {
 
 pub InheritsArgs: Vec<Expr> = {
     <start:@L> "(" <args:ExprList> ")" <end:@R> => args,
+    <start:@L> "(" <args:ExprList> ! <end:@R> => {
+        new_parser_error_void(errors, "Expected ')' after inherits arguments", start, end);
+        args
+    },
     => vec![]
 };
 
@@ -88,20 +120,26 @@ pub TypeDec: DecType = {
 
 pub FunctionType: Node = {
     <start:@L> <d:FunctionDec> <body:BlockExpr> <end:@R> => make_function(d, body, start, end),
-    <start:@L> <d:FunctionDec> "=>" <body:Expr> ";" <end:@R> => make_function(d, body, start, end)
+    <start:@L> <d:FunctionDec> "=>" <body:Expr> ";" <end:@R> => make_function(d, body, start, end),
+    <start:@L> <d:FunctionDec> "=>" <body:Expr> ! <end:@R> => new_parser_error::<Node>(errors, "Expected ';' after expression body", start, end),
+    <start:@L> <d:FunctionDec> "=>" ! <end:@R> => new_parser_error::<Node>(errors, "Expected function expression body", start, end),
+    <start:@L> <d:FunctionDec> ! <end:@R> => new_parser_error::<Node>(errors, "Expected function body or '=>'", start, end)
 };
 
 pub NodeTypeList: (Vec<(DecVar, Expr)>, Vec<Node>) = {
     <start:@L> <node:FunctionType> <value:NodeTypeList> <end:@R> => make_node_type_func(node, value),
     <start:@L> <node:Assign> ";" <value:NodeTypeList> <end:@R> => make_node_type_prop(node, value),
-    <start:@L> <end:@R> => (vec![], vec![]),
+    <start:@L> <node:Assign> ! <value:NodeTypeList> <end:@R> => {
+        new_parser_error_void(errors, "Expected ';' after property declaration", start, end);
+        make_node_type_prop(node, value)
+    },
+    => (vec![], vec![]),
 }
 
 pub Type: Node = {
     <start:@L> <dec:TypeDec> "{" <nodes:NodeTypeList> "}" <end:@R> => make_type(dec, nodes, start, end),
-    <start:@L> <dec:TypeDec> "{" <nodes:NodeTypeList> ! <end:@R> => new_parser_error_node(errors, "Expected '}' after type body", start, end),
-    <start:@L> <dec:TypeDec> ! <nodes:NodeTypeList> "}" <end:@R> => new_parser_error_node(errors, "Expected '{' before type body", start, end),
-    //<start:@L> <dec:TypeDec> ! <end:@R> => new_parser_error_node(errors, "Expected type body", start, end),
+    <start:@L> <dec:TypeDec> "{" <nodes:NodeTypeList> ! <end:@R> => new_parser_error::<Node>(errors, "Expected '}' after type body", start, end),
+    <start:@L> <dec:TypeDec> ! <nodes:NodeTypeList> "}" <end:@R> => new_parser_error::<Node>(errors, "Expected '{' before type body", start, end),
 }
 
 // Protocols 
@@ -115,16 +153,16 @@ pub ProtocolFunctionList: Vec<DecFunc> = {
     <start:@L> <first:FunctionDec> ";" <rest:ProtocolFunctionList> <end:@R> => make_list(first, rest),
     <start:@L> <function:FunctionDec> ";" <end:@R> => vec![function],
     <start:@L> <function:FunctionDec> ! <end:@R> => {
-        new_parser_error(errors, "Expected ';' after function declaration", start, end);
-        vec![function] },
+        new_parser_error_void(errors, "Expected ';' after function declaration", start, end);
+        vec![function]
+    },
 }
 
 pub Protocol: Node = {
     <start:@L> <dec:ProtocolDec> "{" <functions:ProtocolFunctionList> "}" <end:@R> => Node::Protocol{d: dec, functions, span: Span::new(start, end)},
-    <start:@L> <dec:ProtocolDec> "{" <functions:ProtocolFunctionList> ! <end:@R> => new_parser_error_node(errors, "Expected protocol body", start, end),
-    <start:@L> <dec:ProtocolDec> "{" ! "}" <end:@R> => new_parser_error_node(errors, "Protocol body is empty", start, end),
-    <start:@L> <dec:ProtocolDec> ! <functions:ProtocolFunctionList> "}" <end:@R> => new_parser_error_node(errors, "Expected protocol body", start, end),
-  //  <start:@L> <dec:ProtocolDec> ! <end:@R> => new_parser_error_node(errors, "Expected protocol body", start, end)
+    <start:@L> <dec:ProtocolDec> "{" <functions:ProtocolFunctionList> ! <end:@R> => new_parser_error::<Node>(errors, "Expected protocol body", start, end),
+    <start:@L> <dec:ProtocolDec> "{" ! "}" <end:@R> => new_parser_error::<Node>(errors, "Protocol body is empty", start, end),
+    <start:@L> <dec:ProtocolDec> ! <functions:ProtocolFunctionList> "}" <end:@R> => new_parser_error::<Node>(errors, "Expected protocol body", start, end),
 }
 
 // Expressions
@@ -139,58 +177,149 @@ pub Expr: Expr = {
 
 // Loop expressions
 
-pub LoopDec: (String, String, Expr) = {
-    <start:@L> "for" "(" <v:Identifier> "in" <iterable:Expr> ")" <end:@R> => ("for".to_string(), v.to_string(), iterable),
-    <start:@L> "while" "(" <condition:Expr> ")" <end:@R> => ("while".to_string(), "".to_string(), condition)
+pub LoopDec: (String, Option<DecVar>, Expr) = {
+    <start:@L> "for" "(" <v:DecVar> "in" <iterable:Expr> ")" <end:@R> => ("for".to_string(), Some(v), iterable),
+    <start:@L> "for" "(" <v:DecVar> "in" <iterable:Expr> ! <end:@R> => {
+        new_parser_error_void(errors, "Expected ')' after iterable", start, end);
+        ("for".to_string(), Some(v), iterable)
+    },
+    <start:@L> "for" "(" <v:DecVar> "in" ! ")" <end:@R> => {
+        new_parser_error_void(errors, "Expected iterable after 'in'", start, end);
+        ("for".to_string(), Some(v), Expr::Error)
+    },
+    <start:@L> "for" "(" <v:DecVar> ! <iterable:Expr> ")" <end:@R> => {
+        new_parser_error_void(errors, "Expected 'in' after variable declaration", start, end);
+        ("for".to_string(), Some(v), iterable)
+    },
+    <start:@L> "for" "(" ! "in" <iterable:Expr> ")" <end:@R> => {
+        new_parser_error_void(errors, "Expected variable declaration before 'in'", start, end);
+        ("for".to_string(), Some(DecVar::Error), iterable)
+    },
+    <start:@L> "for" ! <v:DecVar> "in" <iterable:Expr> ")" <end:@R> => {
+        new_parser_error_void(errors, "Expected '(' before for loop declaration", start, end);
+        ("for".to_string(), Some(v), iterable)
+    },
+    <start:@L> "while" "(" <condition:Expr> ")" <end:@R> => ("while".to_string(), None, condition),
+    <start:@L> "while" "(" <condition:Expr> ! <end:@R> => {
+                new_parser_error_void(errors, "Expected ')' after condition", start, end);
+                ("while".to_string(), None, condition)
+            },
+    <start:@L> "while" ! <condition:Expr> ")" <end:@R> => {
+                new_parser_error_void(errors, "Expected '(' before condition", start, end);
+                ("while".to_string(), None, condition)
+            },
+    <start:@L> "while" "(" ! ")" <end:@R> => {
+                new_parser_error_void(errors, "Expected condition betwen '(' and ')'", start, end);
+                ("while".to_string(), None, Expr::Error)
+            },
+    <start:@L> "while" "(" ! <end:@R> => {
+                new_parser_error_void(errors, "Expected condition after '('", start, end);
+                ("while".to_string(), None, Expr::Error)
+            },
+    <start:@L> "while" ! ")" <end:@R> => {
+                new_parser_error_void(errors, "Expected condition before ')'", start, end);
+                ("while".to_string(), None, Expr::Error)
+            }
 }
 
 pub LoopExpr: Expr = {
-    <start:@L> <d:LoopDec> <expr:Expr> <end:@R> => make_loop_expr(d, expr, start, end)
+    <start:@L> <d:LoopDec> <expr:Expr> <end:@R> => make_loop_expr(d, expr, start, end),
+    <start:@L> <d:LoopDec> ! <end:@R> => new_parser_error::<Expr>(errors, "Expected loop expression body", start, end),
 }
 
 // Assignment expressions
 
 pub AssignList: Vec<(DecVar, Expr)> = {
     <start:@L> <first:Assign> "," <rest:AssignList> <end:@R> => make_list(first, rest),
+    <start:@L> <first:Assign> ! <rest:AssignList> <end:@R> => {
+        new_parser_error_void(errors, "Expected ',' assign variable", start, end);
+        make_list(first, rest)
+    },
     <start:@L> <first:Assign> <end:@R> => vec![first]
 };
 
 pub LetDec: Vec<(DecVar, Expr)> = {
-    <start:@L> "let" <assigns:AssignList> "in" <end:@R> => assigns
+    <start:@L> "let" <assigns:AssignList> "in" <end:@R> => assigns,
+    <start:@L> "let" ! "in" <end:@R> => {
+        new_parser_error_void(errors, "Expected assigns variable after let declaration", start, end);
+        vec![]
+    }
 };
 
 pub LetExpr: Expr = {
-    <start:@L> <assigns:LetDec> <expr:Expr> <end:@R> => Expr::Let{variables:assigns, expr:Box::new(expr), span:Span::new(start, end)}
+    <start:@L> <assigns:LetDec> <expr:Expr> <end:@R> => Expr::Let{variables:assigns, expr:Box::new(expr), span:Span::new(start, end)},
+    <start:@L> <assigns:LetDec> ! <end:@R> => new_parser_error::<Expr>(errors, "Expected let expression body", start, end)
 };
 
 pub AssignExpr: Expr = {
-    <start:@L> <expr_set:Atom> ":=" <expr:AritExpr> <end:@R> => Expr::Assign{expr_set:Box::new(expr_set), expr:Box::new(expr), span:Span::new(start, end)}
+    <start:@L> <expr_set:Atom> ":=" <expr:AritExpr> <end:@R> => Expr::Assign{expr_set:Box::new(expr_set), expr:Box::new(expr), span:Span::new(start, end)},
+    <start:@L> <expr_set:Atom> ":=" ! <end:@R> => new_parser_error::<Expr>(errors, "Expected assign expression", start, end),
+    <start:@L> ! ":=" <expr:AritExpr> <end:@R> => new_parser_error::<Expr>(errors, "Expected set assign expression", start, end),
+    <start:@L> ! ":=" ! <end:@R> => new_parser_error::<Expr>(errors, "Expected set assign expression and assign expression", start, end)
 };
 
 // if else expressions
 
+ErrorConditionIfElif<Key>: (Expr, Expr) = {
+        <start:@L> Key "(" <condition:Expr> ! <end:@R> => {
+            new_parser_error_void(errors, "Expected ')' after condition", start, end);
+            (Expr::Error, Expr::Error)
+        },
+        <start:@L> Key ! <condition:Expr> ")" <end:@R> => {
+            new_parser_error_void(errors, "Expected '(' before condition", start, end);
+            (Expr::Error, Expr::Error)
+        },
+        <start:@L> Key "(" ! ")" <end:@R> => {
+            new_parser_error_void(errors, "Expected condition betwen '(' and ')'", start, end);
+            (Expr::Error, Expr::Error)
+        },
+        <start:@L> Key "(" ! <end:@R> => {
+            new_parser_error_void(errors, "Expected condition after '('", start, end);
+            (Expr::Error, Expr::Error)
+        },
+        <start:@L> Key ! ")" <end:@R> => {
+            new_parser_error_void(errors, "Expected condition before ')'", start, end);
+            (Expr::Error, Expr::Error)
+        }
+};
+
 pub ElIfDec: (Expr, Expr) = {
     <start:@L> "elif" "(" <condition:BoolExpr> ")" <expr:Expr> <end:@R> => (condition, expr),
+    <start:@L> "elif" "(" <condition:BoolExpr> ")" ! <end:@R> => {
+        new_parser_error_void(errors, "Excepted elif expression body", start, end);
+        (condition, Expr::Error)
+    },
+    ErrorConditionIfElif<"elif">
 };
 
 pub IfElseDec: (Expr, Expr) = {
-    <start:@L> "if" "(" <condition:BoolExpr> ")" <expr:Expr> <end:@R> => (condition, expr)
-}
+    <start:@L> "if" "(" <condition:BoolExpr> ")" <expr:Expr> <end:@R> => (condition, expr),
+    <start:@L> "if" "(" <condition:BoolExpr> ")" ! <end:@R> => {
+        new_parser_error_void(errors, "Excepted if expression body", start, end);
+        (condition, Expr::Error)
+    },
+    ErrorConditionIfElif<"if">
+};
 
 pub ElIfExpr: Expr = {
     <start:@L> <d:ElIfDec> <expr:ElIfExpr> <end:@R> => make_if_else_expr(d, expr, start, end),
-    <start:@L> <d:ElIfDec> "else" <expr:Expr> <end:@R> => make_if_else_expr(d, expr, start, end)
+    <start:@L> <d:ElIfDec> ! <end:@R> => new_parser_error::<Expr>(errors, "Expected elif branch", start, end),
+    <start:@L> <d:ElIfDec> "else" <expr:Expr> <end:@R> => make_if_else_expr(d, expr, start, end),
+    <start:@L> <d:ElIfDec> "else" ! <end:@R> => new_parser_error::<Expr>(errors, "Expected else expression body", start, end)
 };
 
 pub IfElseExpr: Expr = {
     <start:@L> <d:IfElseDec> <expr:ElIfExpr> <end:@R> => make_if_else_expr(d, expr, start, end),
-    <start:@L> <d:IfElseDec> "else" <expr:Expr> <end:@R> => make_if_else_expr(d, expr, start, end)
+    <start:@L> <d:IfElseDec> ! <end:@R> => new_parser_error::<Expr>(errors, "Expected elif branch", start, end),
+    <start:@L> <d:IfElseDec> "else" <expr:Expr> <end:@R> => make_if_else_expr(d, expr, start, end),
+    <start:@L> <d:IfElseDec> "else" ! <end:@R> => new_parser_error::<Expr>(errors, "Expected else expression body", start, end)
 };
 
 // Block expressions
 
 pub Instruction: Expr = {
-    <start:@L> <expr:Expr> ";" <end:@R> => expr
+    <start:@L> <expr:Expr> ";" <end:@R> => expr,
+    <start:@L> <expr:Expr> ! <end:@R> => new_parser_error::<Expr>(errors, "Expected ';' after expression", start, end)
 };
 
 pub InstructionList: Vec<Expr> = {
@@ -198,32 +327,52 @@ pub InstructionList: Vec<Expr> = {
     <start:@L> <first:Instruction> <end:@R> => vec![first]
 };
 
+ErrorBinary<Op, LHS, RHS>: Expr = {
+    <start:@L> ! Op <right:RHS> <end:@R> => new_parser_error::<Expr>(errors, "Expected left expression", start, end),
+    <start:@L> <left:LHS> Op ! <end:@R> => new_parser_error::<Expr>(errors, "Expected right expression", start, end),
+    <start:@L> ! Op ! <end:@R> => new_parser_error::<Expr>(errors, "Expected left and right expressions", start, end)
+};
+
+ErrorUnary<Op>: Expr = {
+    <start:@L> Op ! <end:@R> => new_parser_error::<Expr>(errors, "Expected expression", start, end),
+};
+
 pub BlockExpr: Expr = {
-    <start:@L> "{" <instructions:InstructionList> "}" <end:@R> => Expr::Block{exprs:instructions, span:Span::new(start, end)}
+    <start:@L> "{" <instructions:InstructionList> "}" <end:@R> => Expr::Block{exprs:instructions, span:Span::new(start, end)},
+    <start:@L> "{" ! "}" <end:@R> => new_parser_error::<Expr>(errors, "Expected expressions in expression block", start, end)
 };
 
 // String expressions
 
 pub StringExpr: Expr = {
     <start:@L> <left:StringExpr> "@" <right:BoolExpr> <end:@R> => make_binary_op(left, BinaryOp::Concat, right, start, end),
+    ErrorBinary<"@", StringExpr, BoolExpr>,
     <start:@L> <left:StringExpr> "@@" <right:BoolExpr> <end:@R> => make_binary_op(left, BinaryOp::SpaceConcat, right, start, end),
-    <start:@L> <expr:BoolExpr> <end:@R> => expr
+    ErrorBinary<"@@", StringExpr, BoolExpr>,
+    <start:@L> <expr:BoolExpr> <end:@R> => expr,
 };
 
 // Boolean expressions
 
 pub BoolExpr: Expr = {
-    <start:@L> <left:BoolExpr> "&" <right:BoolTerm> <end:@R> => make_binary_op(left, BinaryOp::And, right, start, end),
     <start:@L> <left:BoolExpr> "|" <right:BoolTerm> <end:@R> => make_binary_op(left, BinaryOp::Or, right, start, end),
+    ErrorBinary<"|", BoolExpr, BoolTerm>,
     <start:@L> <expr:BoolTerm> <end:@R> => expr
 };
 
 pub BoolTerm: Expr = {
-    <start:@L> <expr:BoolFact> <end:@R> => expr,
-    <start:@L> "!" <expr:BoolFact> <end:@R> => make_unary_op(expr, UnaryOp::Not, start, end)
+    <start:@L> <left:BoolTerm> "&" <right:BoolFact> <end:@R> => make_binary_op(left, BinaryOp::And, right, start, end),
+    ErrorBinary<"&", BoolTerm, BoolFact>,
+    <start:@L> <expr:BoolFact> <end:@R> => expr
 };
 
 pub BoolFact: Expr = {
+    <start:@L> <expr:BoolAtom> <end:@R> => expr,
+    <start:@L> "!" <expr:BoolAtom> <end:@R> => make_unary_op(expr, UnaryOp::Not, start, end),
+    ErrorUnary<"!">
+};
+
+pub BoolAtom: Expr = {
     <start:@L> <expr:CompExpr> <end:@R> => expr,
     <start:@L> <expr:AritExpr> <end:@R> => expr
 };
@@ -232,11 +381,17 @@ pub BoolFact: Expr = {
 
 pub CompExpr: Expr = {
     <start:@L> <left:AritExpr> "==" <right:AritExpr> <end:@R> => make_binary_op(left, BinaryOp::Equal, right, start, end),
+    ErrorBinary<"==", AritExpr, AritExpr>,
     <start:@L> <left:AritExpr> "!=" <right:AritExpr> <end:@R> => make_binary_op(left, BinaryOp::NotEqual, right, start, end),
+    ErrorBinary<"!=", AritExpr, AritExpr>,
     <start:@L> <left:AritExpr> "<" <right:AritExpr> <end:@R> => make_binary_op(left, BinaryOp::Less, right, start, end),
+    ErrorBinary<"<", AritExpr, AritExpr>,
     <start:@L> <left:AritExpr> "<=" <right:AritExpr> <end:@R> => make_binary_op(left, BinaryOp::LessEqual, right, start, end),
+    ErrorBinary<"<=", AritExpr, AritExpr>,
     <start:@L> <left:AritExpr> ">" <right:AritExpr> <end:@R> => make_binary_op(left, BinaryOp::Greater, right, start, end),
-    <start:@L> <left:AritExpr> ">=" <right:AritExpr> <end:@R> => make_binary_op(left, BinaryOp::GreaterEqual, right, start, end)
+    ErrorBinary<">", AritExpr, AritExpr>,
+    <start:@L> <left:AritExpr> ">=" <right:AritExpr> <end:@R> => make_binary_op(left, BinaryOp::GreaterEqual, right, start, end),
+    ErrorBinary<">=", AritExpr, AritExpr>
 };
 
 // Arithmetic expressions
@@ -245,19 +400,25 @@ pub AritExpr: Expr = {
     <start:@L> <left:AritExpr> "+" <right:AritTerm> <end:@R> => make_binary_op(left, BinaryOp::Add, right, start, end),
     <start:@L> <left:AritExpr> "-" <right:AritTerm> <end:@R> => make_binary_op(left, BinaryOp::Subtract, right, start, end),
     <start:@L> "-" <expr:AritTerm> <end:@R> => make_unary_op(expr, UnaryOp::Negate, start, end),
+    ErrorUnary<"-">,
     <start:@L> "+" <expr:AritTerm> <end:@R> => expr,
+    ErrorUnary<"+">,
     <start:@L> <expr:AritTerm> <end:@R> => expr
 };
 
 pub AritTerm: Expr = {
     <start:@L> <left:AritTerm> "*" <right:AritFact> <end:@R> => make_binary_op(left, BinaryOp::Multiply, right, start, end),
+    ErrorBinary<"*", AritTerm, AritFact>,
     <start:@L> <left:AritTerm> "/" <right:AritFact> <end:@R> => make_binary_op(left, BinaryOp::Divide, right, start, end),
+    ErrorBinary<"/", AritTerm, AritFact>,
     <start:@L> <expr:AritFact> <end:@R> => expr
 };
 
 pub AritFact: Expr = {
     <start:@L> <left:AritFact> "^" <right:Atom> <end:@R> => make_binary_op(left, BinaryOp::Power, right, start, end),
+    ErrorBinary<"^", AritFact, Atom>,
     <start:@L> <left:AritFact> "%" <right:Atom> <end:@R> => make_binary_op(left, BinaryOp::Modulus, right, start, end),
+    ErrorBinary<"%", AritFact, Atom>,
     <start:@L> <expr:Atom> <end:@R> => expr
 }
 
@@ -269,6 +430,7 @@ pub Atom: Expr = {
     <start:@L> <expr:Boolean> <end:@R> => expr,
     <start:@L> <expr:String> <end:@R> => expr,
     <start:@L> "(" <expr:Expr> ")" <end:@R> => expr,
+    <start:@L> "(" <expr:Expr> ! <end:@R> => expr,
     <start:@L> <expr:BlockExpr> <end:@R> => expr,
     <start:@L> <expr:FunctionCall> <end:@R> => expr,
     <start:@L> <expr:VecExpr> <end:@R> => expr,
@@ -296,34 +458,52 @@ pub FunctionCall: Expr = {
 };
 
 pub VecExpr: Expr = {
-    <start:@L> "[" <expr:Expr> "||" <v:Identifier> "in" <iterable:Expr> "]" <end:@R> => Expr::VecExpr{expr: Box::new(expr), variable: v, iterable: Box::new(iterable), span: Span::new(start, end)}
+    <start:@L> "[" <expr:Expr> "||" <v:DecVar> "in" <iterable:Expr> "]" <end:@R> => Expr::VecExpr{expr: Box::new(expr), variable: v, iterable: Box::new(iterable), span: Span::new(start, end)},
+    <start:@L> "[" <expr:Expr> "||" <v:DecVar> "in" ! "]" <end:@R> => new_parser_error::<Expr>(errors, "Expected iterable expression after 'in'", start, end),
+    <start:@L> "[" <expr:Expr> "||" <v:DecVar> ! <iterable:Expr> "]" <end:@R> => new_parser_error::<Expr>(errors, "Expected 'in' after variable declaration", start, end),
+    <start:@L> "[" <expr:Expr> "||" ! "in" <iterable:Expr> "]" <end:@R> => new_parser_error::<Expr>(errors, "Expected variable declaration after '||'", start, end),
+    <start:@L> "[" <expr:Expr> ! <v:DecVar> "in" <iterable:Expr> "]" <end:@R> => new_parser_error::<Expr>(errors, "Expected '|| after expression", start, end),
+    <start:@L> "[" ! "||" <v:DecVar> "in" <iterable:Expr> "]" <end:@R> => new_parser_error::<Expr>(errors, "Expected expression after '['", start, end)
 };
 
 
 pub PropertyExpr: Expr = {
-    <start:@L> <expr:Atom> "." <s:Identifier> <end:@R> => Expr::Property{expr: Box::new(expr), name: s, span: Span::new(start, end)}
+    <start:@L> <expr:Atom> "." <s:Identifier> <end:@R> => Expr::Property{expr: Box::new(expr), name: s, span: Span::new(start, end)},
+    <start:@L> <expr:Atom> "." ! <end:@R> => new_parser_error::<Expr>(errors, "Expected property name after '.'", start, end)
 }
 
 pub Index: Expr = {
     <start:@L> <expr_arr:Atom> "[" <expr:Expr> "]" <end:@R> => Expr::Index{expr_arr: Box::new(expr_arr), expr: Box::new(expr), span: Span::new(start, end)}
 }
 
+ErrorBinaryAsIs<Op>: Expr = {
+    <start:@L> ! Op <imp_type:ImpType> <end:@R> => new_parser_error::<Expr>(errors, "Expected implicit type", start, end),
+    <start:@L> <expr:Atom> Op ! <end:@R> => new_parser_error::<Expr>(errors, "Expected expression", start, end),
+    <start:@L> ! Op ! <end:@R> => new_parser_error::<Expr>(errors, "Expected expression and implicit type", start, end)
+};
+
 pub As: Expr = {
-    <start:@L> <expr:Atom> "as" <imp_type:ImpType> <end:@R> => Expr::As{expr: Box::new(expr), imp_type, span: Span::new(start, end)}
+    <start:@L> <expr:Atom> "as" <imp_type:ImpType> <end:@R> => Expr::As{expr: Box::new(expr), imp_type, span: Span::new(start, end)},
+    ErrorBinaryAsIs<"as">
 }
 
 pub Is: Expr = {
-    <start:@L> <expr:Atom> "is" <imp_type:ImpType> <end:@R> => Expr::Is{expr: Box::new(expr), imp_type, span: Span::new(start, end)}
+    <start:@L> <expr:Atom> "is" <imp_type:ImpType> <end:@R> => Expr::Is{expr: Box::new(expr), imp_type, span: Span::new(start, end)},
+    ErrorBinaryAsIs<"is">
 }
 
 pub PropertyCall: Expr = {
     <start:@L> <expr:Atom> "." <s:Identifier> "(" <args:ExprList> ")" <end:@R> => make_property_call(expr, s, args, start, end),
-    <start:@L> <expr:Atom> "." <s:Identifier> "("  ")" <end:@R> => make_property_call(expr, s, vec![], start, end)
+    <start:@L> <expr:Atom> "." ! "(" <args:ExprList> ")" <end:@R> =>new_parser_error::<Expr>(errors, "Expected function name after '.'", start, end),
+    <start:@L> <expr:Atom> "." <s:Identifier> "("  ")" <end:@R> => make_property_call(expr, s, vec![], start, end),
+    <start:@L> <expr:Atom> "." ! "("  ")" <end:@R> => new_parser_error::<Expr>(errors, "Expected function name name after '.'", start, end)
 };
 
 pub NewType: Expr = {
     <start:@L> "new" <s:Identifier> "(" <args:ExprList> ")" <end:@R> => make_new_type(s, args, start, end),
-    <start:@L> "new" <s:Identifier> "("  ")" <end:@R> => make_new_type(s, vec![], start, end)
+    <start:@L> "new" ! "(" <args:ExprList> ")" <end:@R> => new_parser_error::<Expr>(errors, "Expected type name after 'new'", start, end),
+    <start:@L> "new" <s:Identifier> "("  ")" <end:@R> => make_new_type(s, vec![], start, end),
+    <start:@L> "new" ! "("  ")" <end:@R> => new_parser_error::<Expr>(errors, "Expected type name after 'new'", start, end)
 };
 
 // Literals

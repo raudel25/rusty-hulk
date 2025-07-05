@@ -1,4 +1,4 @@
-use super::{DecFunc, DecProtocol, DecType, DecVar, Expr, Span};
+use super::{DecFunc, DecProtocol, DecType, DecVar, Error, Expr, Span};
 
 #[derive(Debug, Clone)]
 pub enum Node {
@@ -31,5 +31,11 @@ impl Node {
             Node::Protocol { span, .. } => span,
             Node::Error {} => Span::default(),
         }
+    }
+}
+
+impl Error for Node {
+    fn error() -> Self {
+        Node::Error
     }
 }
