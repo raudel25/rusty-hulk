@@ -1,4 +1,5 @@
 use crate::hulk_semantic_check::semantic_context::hulk_function::{HulkFunction, HulkFunctionRef};
+use std::collections::HashSet;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 pub type HulkTypeRef = Rc<RefCell<HulkType>>;
@@ -58,7 +59,7 @@ impl HulkType {
     pub fn get_parent(type_ref: &HulkTypeRef) -> Option<HulkTypeRef> {
         type_ref.borrow().parent.clone()
     }
-    
+
     pub fn get_name(type_ref: &HulkTypeRef) -> String {
         type_ref.borrow().name.clone()
     }
@@ -82,7 +83,7 @@ impl HulkType {
 
         None
     }
-    
+
     pub fn has_property(type_ref: &HulkTypeRef, name: &str) -> bool {
         HulkType::get_property(type_ref, name).is_some()
     }
@@ -177,7 +178,7 @@ impl HulkType {
         None
     }
 
-    pub fn has_protocols(type_ref: &HulkTypeRef, name: &str) -> bool {
+    pub fn has_protocol(type_ref: &HulkTypeRef, name: &str) -> bool {
         HulkType::get_protocol(type_ref, name).is_some()
     }
 
@@ -217,16 +218,16 @@ impl HulkType {
         if let Some(parent) = &type_borrowed.parent {
             let parent_clone = parent.clone();
             drop(type_borrowed);
-            if Self::is_subtype_of(&parent_clone, other){
+            if Self::is_subtype_of(&parent_clone, other) {
                 return true;
             }
         }
-        
+
         let type_borrowed = type_ref.borrow();
-        let protocols = type_borrowed.protocols.iter().map(|v|{v.1});
-        
+        let protocols = type_borrowed.protocols.iter().map(|v| v.1);
+
         for protocol in protocols {
-            if Self::is_subtype_of(protocol, other){
+            if Self::is_subtype_of(protocol, other) {
                 return true;
             }
         }
@@ -249,74 +250,74 @@ impl HulkType {
     //
     //     None
     // }
-    //
-    // pub fn detect_father_cycle(&self, mask: &mut HashSet<String>) -> bool {
-    //     if mask.contains(&self.name) {
-    //         return true;
-    //     }
-    //
-    //     if self.father.is_none() {
-    //         return false;
-    //     }
-    //
-    //     mask.insert(self.name.clone());
-    //
-    //     return self
-    //         .father
-    //         .clone()
-    //         .unwrap()
-    //         .borrow()
-    //         .detect_father_cycle(mask);
-    // }
-    //
-    // pub fn can_collect_protocol_in_type(t: &HulkTypeRef, p: &HulkTypeRef) -> bool {
-    //     for f in &p.borrow().get_functions() {
-    //         let ft = t.borrow().get_function(&f.borrow().name);
-    //
-    //         if ft.clone().is_none() || ft.clone().unwrap().borrow().return_type.is_none() {
-    //             return false;
-    //         }
-    //
-    //         if ft
-    //             .clone()
-    //             .unwrap()
-    //             .borrow()
-    //             .args
-    //             .iter()
-    //             .any(|v| v.1.is_none())
-    //         {
-    //             return false;
-    //         }
-    //
-    //         let exprs: Vec<HulkTypeRef> = ft
-    //             .clone()
-    //             .unwrap()
-    //             .borrow()
-    //             .args
-    //             .iter()
-    //             .map(|v| v.1.clone().unwrap())
-    //             .collect();
-    //
-    //         if !f.borrow().can_evaluate(exprs) {
-    //             return false;
-    //         }
-    //
-    //         if ft.clone().unwrap().borrow().return_type.is_none()
-    //             || !f
-    //                 .clone()
-    //                 .borrow()
-    //                 .return_type
-    //                 .clone()
-    //                 .unwrap()
-    //                 .borrow()
-    //                 .is_subtype_of(&ft.clone().unwrap().borrow().return_type.clone().unwrap())
-    //         {
-    //             return false;
-    //         }
-    //     }
-    //
-    //     true
-    // }
+
+    pub fn detect_father_cycle(
+        type_ref: &HulkTypeRef,
+        black: &mut HashSet<String>,
+        grey: &mut HashSet<String>,
+    ) -> bool {
+        let type_borrowed = type_ref.borrow();
+        let name = type_borrowed.name.clone();
+        if grey.contains(&type_borrowed.name) {
+            return true;
+        }
+
+        if black.contains(&type_borrowed.name) {
+            return false;
+        }
+
+        grey.insert(name.clone());
+
+        let ok = if let Some(parent) = &type_borrowed.parent {
+            let parent_clone = parent.clone();
+            drop(type_borrowed);
+            HulkType::detect_father_cycle(&parent_clone, black, grey)
+        } else {
+            false
+        };
+
+        if !ok {
+            grey.remove(&name);
+        }
+        black.insert(name);
+
+        ok
+    }
+
+    pub fn can_collect_protocol_in_type(t: &HulkTypeRef, p: &HulkTypeRef) -> bool {
+        for f in HulkType::get_functions(p) {
+            let ft = HulkType::get_function(t, HulkFunction::get_name(&f).as_str());
+
+            if let Some(ft) = ft {
+                let args = HulkFunction::get_args(&f);
+
+                if args.iter().any(|v| v.1.is_none()) {
+                    return false;
+                }
+
+                let exprs = args.iter().map(|v| v.1.clone().unwrap()).collect();
+
+                if !HulkFunction::can_evaluate(&ft, exprs) {
+                    return false;
+                }
+
+                if let Some(return_type) = HulkFunction::get_return_type(&ft) {
+                    if !HulkType::is_subtype_of(
+                        &return_type,
+                        &HulkFunction::get_return_type(&f).unwrap(),
+                    ) {
+                        return false;
+                    }
+                } else {
+                    return false;
+                }
+            } else {
+                return false;
+            }
+        }
+
+        true
+    }
 
     // fn get_ancestors(&self) -> Vec<HulkTypeRef> {
     //     let mut ancestors = vec![];

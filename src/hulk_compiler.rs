@@ -52,7 +52,6 @@ pub fn hulk_compile(path: &str) -> bool {
             true
         }
         Err(e) => {
-            println!("Compilation failed");
             eprintln!("{}", e);
             false
         }

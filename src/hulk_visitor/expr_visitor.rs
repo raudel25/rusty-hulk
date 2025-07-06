@@ -26,7 +26,7 @@ pub trait ExprVisitor<R> {
             Expr::Index { expr_arr, expr: index, .. } => self.visit_index(expr_arr, index, expr),
             Expr::As { expr: inner, .. } => self.visit_as(inner, expr),
             Expr::Is { expr: inner, .. } => self.visit_is(inner, expr),
-            Expr::Error => todo!()
+            Expr::Error => self.visit_error(),
         }
     }
 
@@ -51,4 +51,5 @@ pub trait ExprVisitor<R> {
     fn visit_index(&mut self, arr: &Expr, idx: &Expr, whole: &Expr) -> R;
     fn visit_as(&mut self, inner: &Expr, whole: &Expr) -> R;
     fn visit_is(&mut self, inner: &Expr, whole: &Expr) -> R;
+    fn visit_error(&mut self) -> R;
 }

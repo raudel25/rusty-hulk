@@ -12,7 +12,7 @@ pub trait NodeVisitor<R> {
                 span,
             } => self.visit_type(d, properties, functions, span),
             Node::Protocol { d, functions, span } => self.visit_protocol(d, functions, span),
-            Node::Error { .. } => todo!(),
+            Node::Error { .. } => self.visit_error(),
         }
     }
 
@@ -26,4 +26,5 @@ pub trait NodeVisitor<R> {
         span: &Span,
     ) -> R;
     fn visit_protocol(&mut self, d: &DecProtocol, functions: &Vec<DecFunc>, span: &Span) -> R;
+    fn visit_error(&mut self) -> R;
 }

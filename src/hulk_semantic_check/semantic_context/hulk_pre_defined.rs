@@ -2,63 +2,63 @@ use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
 use crate::hulk_semantic_check::semantic_context::hulk_type::HulkType;
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
 
-pub const object_type: &str = "Object";
-pub const string_type: &str = "String";
-pub const number_type: &str = "Number";
-pub const boolean_type: &str = "Boolean";
+pub const OBJECT_TYPE: &str = "Object";
+pub const STRING_TYPE: &str = "String";
+pub const NUMBER_TYPE: &str = "Number";
+pub const BOOLEAN_TYPE: &str = "Boolean";
 
-pub const iterable_protocol: &str = "Iterable";
-pub const indexable_protocol: &str = "Indexable";
-pub const comparable_function: &str = "Comparable";
+pub const ITERABLE_PROTOCOL: &str = "Iterable";
+pub const INDEXABLE_PROTOCOL: &str = "Indexable";
+pub const COMPARABLE_FUNCTION: &str = "Comparable";
 
-pub const to_string_function: &str = "toString";
-pub const hash_function: &str = "hash";
-pub const equals_function: &str = "equals";
+pub const TO_STRING_FUNCTION: &str = "toString";
+pub const HASH_FUNCTION: &str = "hash";
+pub const EQUALS_FUNCTION: &str = "equals";
 
-pub const reset_function: &str = "reset";
-pub const next_function: &str = "next";
-pub const current_function: &str = "current";
+pub const RESET_FUNCTION: &str = "reset";
+pub const NEXT_FUNCTION: &str = "next";
+pub const CURRENT_FUNCTION: &str = "current";
 
-pub const get_index_function: &str = "getIndex";
-pub const set_index_function: &str = "setIndex";
+pub const GET_INDEX_FUNCTION: &str = "getIndex";
+pub const SET_INDEX_FUNCTION: &str = "setIndex";
 
-pub const compare_to_function: &str = "compareTo";
+pub const COMPARE_TO_FUNCTION: &str = "compareTo";
 
 pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
-    let object = HulkType::new(object_type.to_string(), false);
-    let string = HulkType::new_with_father(string_type.to_string(), object.clone(), false);
-    let number = HulkType::new_with_father(number_type.to_string(), object.clone(), false);
-    let boolean = HulkType::new_with_father(boolean_type.to_string(), object.clone(), false);
+    let object = HulkType::new(OBJECT_TYPE.to_string(), false);
+    let string = HulkType::new_with_father(STRING_TYPE.to_string(), object.clone(), false);
+    let number = HulkType::new_with_father(NUMBER_TYPE.to_string(), object.clone(), false);
+    let boolean = HulkType::new_with_father(BOOLEAN_TYPE.to_string(), object.clone(), false);
 
-    let iterable = HulkType::new(iterable_protocol.to_string(), true);
-    let indexable = HulkType::new(indexable_protocol.to_string(), true);
-    let comparable = HulkType::new(comparable_function.to_string(), true);
+    let iterable = HulkType::new(ITERABLE_PROTOCOL.to_string(), true);
+    let indexable = HulkType::new(INDEXABLE_PROTOCOL.to_string(), true);
+    let comparable = HulkType::new(COMPARABLE_FUNCTION.to_string(), true);
 
-    let to_string = HulkFunction::new(to_string_function.to_string(), vec![], Some(string.clone()));
-    let hash = HulkFunction::new(hash_function.to_string(), vec![], Some(number.clone()));
+    let to_string = HulkFunction::new(TO_STRING_FUNCTION.to_string(), vec![], Some(string.clone()));
+    let hash = HulkFunction::new(HASH_FUNCTION.to_string(), vec![], Some(number.clone()));
     let equals = HulkFunction::new(
-        equals_function.to_string(),
+        EQUALS_FUNCTION.to_string(),
         vec![("value".to_string(), Some(object.clone()))],
         Some(boolean.clone()),
     );
 
-    let reset = HulkFunction::new(reset_function.to_string(), vec![], Some(boolean.clone()));
-    let next = HulkFunction::new(next_function.to_string(), vec![], Some(boolean.clone()));
-    let current = HulkFunction::new(current_function.to_string(), vec![], Some(boolean.clone()));
+    let reset = HulkFunction::new(RESET_FUNCTION.to_string(), vec![], Some(object.clone()));
+    let next = HulkFunction::new(NEXT_FUNCTION.to_string(), vec![], Some(boolean.clone()));
+    let current = HulkFunction::new(CURRENT_FUNCTION.to_string(), vec![], Some(object.clone()));
 
     let get_index = HulkFunction::new(
-        get_index_function.to_string(),
+        GET_INDEX_FUNCTION.to_string(),
         vec![("value".to_string(), Some(number.clone()))],
         Some(object.clone()),
     );
     let set_index = HulkFunction::new(
-        set_index_function.to_string(),
+        SET_INDEX_FUNCTION.to_string(),
         vec![("value".to_string(), Some(number.clone()))],
         Some(object.clone()),
     );
     
     let compare_to = HulkFunction::new(
-        compare_to_function.to_string(),
+        COMPARE_TO_FUNCTION.to_string(),
         vec![("value".to_string(), Some(object.clone()))],
         Some(number.clone()),
     );

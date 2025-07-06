@@ -10,9 +10,17 @@ fn main() {
     let args = env::args().collect::<Vec<String>>();
 
     if args.len() < 2 {
-        eprintln!("Error: Missing command");
-        hulk_help();
-        process::exit(1);
+        // eprintln!("Error: Missing command");
+        // hulk_help();
+        // process::exit(1);
+        match hulk_compile("main.hulk") {
+            true => {
+                process::exit(0);
+            }
+            false => {
+                process::exit(1);
+            }
+        }
     }
 
     match args[1].as_str() {

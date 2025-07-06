@@ -55,22 +55,14 @@ pub DecVarList: Vec<DecVar> = {
         new_parser_error_void(errors, "Expected ',' after variable declaration", start, end);
         make_list(first, rest)
     },
-    <start:@L> <first:DecVar> <rest:DecVarList> => vec![first]
-};
-
-pub DecVarListOrEmpty : Vec<DecVar> = {
-    <start:@L> <list:DecVarList> <end:@R> => list,
-    => vec![]
+    <start:@L> <first:DecVar> <end:@R> => vec![first]
 };
 
 // Functions
 
 pub FunctionArgs: Vec<DecVar> = {
-    <start:@L> "(" <args:DecVarListOrEmpty> ")" <end:@R> => args,
-    <start:@L> "(" <args:DecVarListOrEmpty> ! <end:@R> => {
-        new_parser_error_void(errors, "Expected ')' after function arguments", start, end);
-        args
-    }
+    <start:@L> "(" <args:DecVarList> ")" <end:@R> => args,
+    <start:@L> "("  ")" <end:@R> => vec![]
 };
 
 pub FunctionDec: DecFunc = {

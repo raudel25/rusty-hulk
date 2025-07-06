@@ -132,14 +132,14 @@ pub enum DecFunc {
 }
 
 impl DecFunc {
-    pub fn span(self) -> Span {
+    pub fn span(&self) -> Span {
         match self {
             DecFunc::WithType { span, .. } | DecFunc::NoType { span, .. } => span.clone(),
             _ => Span::default(),
         }
     }
 
-    pub fn name(self) -> String {
+    pub fn name(&self) -> String {
         match self {
             DecFunc::WithType { name, .. } | DecFunc::NoType { name, .. } => name.clone(),
             _ => String::from(""),
