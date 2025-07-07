@@ -66,14 +66,7 @@ fn collect_functions(
     let cycles = detect_father_cycle(context);
     for cycle in cycles {
         errors.push(SemanticError::new(
-            format!("Detect cycle in Hulk Types:{}", {
-                let mut message = String::new();
-                for t in &cycle {
-                    message += &format!(" {},", t);
-                }
-                message.remove(message.len() - 1);
-                message
-            }),
+            format!("Detect cycle in Hulk Types:{}", cycle.join(", ")),
             Span::default(),
         ))
     }

@@ -36,17 +36,30 @@ pub Assign: (DecVar, Expr) = {
 };
 
 pub ImpType: ImpType = {
+    <start:@L> <imp_type:ImpTypeAtom> <end:@R> => imp_type,
+    <start:@L> "(" <args:ImpTypeList> ")" "->" <return_type:ImpTypeAtom> <end:@R> => ImpType::WithFunc{args, return_type: Box::new(return_type), span: Span::new(start, end)},
+    <start:@L> "(" ")" "->" <return_type:ImpTypeAtom> <end:@R> => ImpType::WithFunc{args: vec![], return_type: Box::new(return_type), span: Span::new(start, end)}
+};
+
+pub ImpTypeAtom: ImpType = {
     <start:@L> <name:Identifier> <end:@R> => ImpType::Literal{name, span: Span::new(start, end)},
-    <start:@L> "[" <imp_type:ImpType> "]" <end:@R> => ImpType::WithVec{imp_type: Box::new(imp_type), span: Span::new(start, end)},
-    <start:@L> "[" <imp_type:ImpType> ! <end:@R> => new_parser_error::<ImpType>(errors, "Expected ']' after implicit type", start, end),
-    <start:@L> "[" ! <end:@R> => new_parser_error::<ImpType>(errors, "Expected implicit type after '['", start, end),
+    <start:@L> <imp_type:ImpTypeAtom> "*" <end:@R> => ImpType::WithIter{imp_type: Box::new(imp_type), span: Span::new(start, end)},
+    <start:@L> <imp_type:ImpTypeAtom> "[" "]" <end:@R> => ImpType::WithVec{imp_type: Box::new(imp_type), span: Span::new(start, end)}
+};
+
+pub ImpTypeList: Vec<ImpType> = {
+    <start:@L> <first:ImpTypeAtom> "," <rest:ImpTypeList> <end:@R> => make_list(first, rest),
+    <start:@L> <first:ImpTypeAtom> ! <rest:ImpTypeList> <end:@R> => {
+        new_parser_error_void(errors, "Expected ',' after variable declaration", start, end);
+        make_list(first, rest)
+    },
+    <start:@L> <first:ImpTypeAtom> <end:@R> => vec![first]
 };
 
 pub DecVar: DecVar = {
     <start:@L> <name:Identifier> <end:@R> => DecVar::NoType{name, span:Span::new(start, end)},
     <start:@L> <name:Identifier> ":" <type_v:ImpType> <end:@R> => DecVar::WithType{name, type_v, span:Span::new(start, end)},
     <start:@L> <name:Identifier> ":" ! <end:@R> => new_parser_error::<DecVar>(errors, "Expected implicit type after ':'", start, end)
-
 };
 
 pub DecVarList: Vec<DecVar> = {
@@ -160,12 +173,19 @@ pub Protocol: Node = {
 // Expressions
 
 pub Expr: Expr = {
+    //<start:@L> <expr:LambdaExpr> <end:@R> => expr,
     <start:@L> <expr:StringExpr> <end:@R> => expr,
     <start:@L> <expr:LetExpr> <end:@R> => expr,
     <start:@L> <expr:AssignExpr> <end:@R> => expr,
     <start:@L> <expr:LoopExpr> <end:@R> => expr,
     <start:@L> <expr:IfElseExpr> <end:@R> => expr,
+    <start:@L> <expr:Is> <end:@R> => expr,
+    <start:@L> <expr:As> <end:@R> => expr
 };
+
+pub LambdaExpr: Expr = {
+    <start:@L> <args:FunctionArgs> "=>" <expr:Expr> <end:@R> => Expr::Lambda{args, expr:Box::new(expr), span: Span::new(start, end)}
+}
 
 // Loop expressions
 
@@ -430,9 +450,7 @@ pub Atom: Expr = {
     <start:@L> <expr:PropertyExpr> <end:@R> => expr,
     <start:@L> <expr:PropertyCall> <end:@R> => expr,
     <start:@L> <expr:NewType> <end:@R> => expr,
-    <start:@L> <expr:Index> <end:@R> => expr,
-    <start:@L> <expr:Is> <end:@R> => expr,
-    <start:@L> <expr:As> <end:@R> => expr
+    <start:@L> <expr:Index> <end:@R> => expr
 };
 
 pub Variable: Expr = {
@@ -564,7 +582,8 @@ match {
     "]" => "]",
     "{"=>"{",
     "}"=>"}",
-    
+
+    "->"=>"->",
     "=>"=>"=>",
 
     "type" => "type",

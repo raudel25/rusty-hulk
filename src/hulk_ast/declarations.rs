@@ -11,7 +11,7 @@ pub enum DecVar {
         name: String,
         span: Span,
     },
-    Error
+    Error,
 }
 
 impl DecVar {
@@ -38,15 +38,33 @@ impl Error for DecVar {
 
 #[derive(Debug, Clone)]
 pub enum ImpType {
-    WithVec { imp_type: Box<ImpType>, span: Span },
-    Literal { name: String, span: Span },
+    WithVec {
+        imp_type: Box<ImpType>,
+        span: Span,
+    },
+    WithIter {
+        imp_type: Box<ImpType>,
+        span: Span,
+    },
+    Literal {
+        name: String,
+        span: Span,
+    },
+    WithFunc {
+        args: Vec<ImpType>,
+        return_type: Box<ImpType>,
+        span: Span,
+    },
     Error,
 }
 
 impl ImpType {
     pub fn span(&self) -> Span {
         match self {
-            ImpType::WithVec { span, .. } | ImpType::Literal { span, .. } => span.clone(),
+            ImpType::WithIter { span, .. }
+            | ImpType::WithVec { span, .. }
+            | ImpType::WithFunc { span, .. }
+            | ImpType::Literal { span, .. } => span.clone(),
             _ => Span::default(),
         }
     }
@@ -147,7 +165,7 @@ impl DecFunc {
     }
 }
 
-impl Error for DecFunc{
+impl Error for DecFunc {
     fn error() -> Self {
         DecFunc::Error
     }

@@ -91,6 +91,11 @@ pub enum Expr {
         imp_type: ImpType,
         span: Span,
     },
+    Lambda {
+        args: Vec<DecVar>,
+        expr: Box<Expr>,
+        span: Span,
+    },
     Error,
 }
 
@@ -117,7 +122,8 @@ impl Expr {
             | Expr::NewType { span, .. }
             | Expr::Index { span, .. }
             | Expr::Is { span, .. }
-            | Expr::As { span, .. } => span.clone(),
+            | Expr::As { span, .. }
+            | Expr::Lambda { span, .. } => span.clone(),
             _ => Span::default(),
         }
     }

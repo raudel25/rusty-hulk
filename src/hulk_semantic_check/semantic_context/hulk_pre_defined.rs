@@ -24,6 +24,8 @@ pub const SET_INDEX_FUNCTION: &str = "setIndex";
 
 pub const COMPARE_TO_FUNCTION: &str = "compareTo";
 
+pub const INVOKE_FUNCTION: &str = "invoke";
+
 pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
     let object = HulkType::new(OBJECT_TYPE.to_string(), false);
     let string = HulkType::new_with_father(STRING_TYPE.to_string(), object.clone(), false);
@@ -56,7 +58,7 @@ pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
         vec![("value".to_string(), Some(number.clone()))],
         Some(object.clone()),
     );
-    
+
     let compare_to = HulkFunction::new(
         COMPARE_TO_FUNCTION.to_string(),
         vec![("value".to_string(), Some(object.clone()))],
@@ -71,17 +73,17 @@ pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
     context.set_protocol(iterable.clone());
     context.set_protocol(indexable.clone());
     context.set_protocol(comparable.clone());
-    
+
     HulkType::set_function(&object, to_string);
     HulkType::set_function(&object, hash);
     HulkType::set_function(&object, equals);
-    
-    HulkType::set_function(&iterable,reset);
+
+    HulkType::set_function(&iterable, reset);
     HulkType::set_function(&iterable, next);
     HulkType::set_function(&iterable, current);
-    
+
     HulkType::set_function(&indexable, get_index);
     HulkType::set_function(&indexable, set_index);
-    
+
     HulkType::set_function(&comparable, compare_to);
 }
