@@ -165,3 +165,16 @@ pub fn new_parser_error_void(
         span: Span::new(start, end),
     });
 }
+
+pub fn single_dec_var(errors: &mut Vec<CustomParseError>, expr: Expr) -> DecVar {
+    match expr {
+        Expr::Variable(name, span) => DecVar::NoType { name, span },
+        _ => {
+            errors.push(CustomParseError {
+                message: "Lambda expression declaration is not valid".to_string(),
+                span: expr.span(),
+            });
+            DecVar::Error
+        }
+    }
+}

@@ -58,16 +58,16 @@ pub ImpTypeList: Vec<ImpType> = {
 
 pub DecVar: DecVar = {
     <start:@L> <name:Identifier> <end:@R> => DecVar::NoType{name, span:Span::new(start, end)},
+    <v:DecVarWithType> => v
+};
+
+pub DecVarWithType: DecVar = {
     <start:@L> <name:Identifier> ":" <type_v:ImpType> <end:@R> => DecVar::WithType{name, type_v, span:Span::new(start, end)},
     <start:@L> <name:Identifier> ":" ! <end:@R> => new_parser_error::<DecVar>(errors, "Expected implicit type after ':'", start, end)
 };
 
 pub DecVarList: Vec<DecVar> = {
     <start:@L> <first:DecVar> "," <rest:DecVarList> <end:@R> => make_list(first, rest),
-    <start:@L> <first:DecVar> ! <rest:DecVarList> <end:@R> => {
-        new_parser_error_void(errors, "Expected ',' after variable declaration", start, end);
-        make_list(first, rest)
-    },
     <start:@L> <first:DecVar> <end:@R> => vec![first]
 };
 
@@ -173,7 +173,7 @@ pub Protocol: Node = {
 // Expressions
 
 pub Expr: Expr = {
-    //<start:@L> <expr:LambdaExpr> <end:@R> => expr,
+    <start:@L> <expr:LambdaExpr> <end:@R> => expr,
     <start:@L> <expr:StringExpr> <end:@R> => expr,
     <start:@L> <expr:LetExpr> <end:@R> => expr,
     <start:@L> <expr:AssignExpr> <end:@R> => expr,
@@ -183,8 +183,14 @@ pub Expr: Expr = {
     <start:@L> <expr:As> <end:@R> => expr
 };
 
+// Lambda expressions
+
 pub LambdaExpr: Expr = {
-    <start:@L> <args:FunctionArgs> "=>" <expr:Expr> <end:@R> => Expr::Lambda{args, expr:Box::new(expr), span: Span::new(start, end)}
+    <start:@L> <args:Atom> "=>" <expr:Expr> <end:@R> => Expr::Lambda{args: vec![single_dec_var(errors,args)], expr:Box::new(expr), span: Span::new(start, end)},
+    <start:@L> <v:DecVarWithType> "=>" <expr:Expr> <end:@R> => Expr::Lambda{args: vec![v], expr:Box::new(expr), span: Span::new(start, end)},
+    <start:@L> "(" <v:DecVarWithType> ")" "=>" <expr:Expr> <end:@R> => Expr::Lambda{args: vec![v], expr:Box::new(expr), span: Span::new(start, end)},
+    <start:@L> "(" <v:DecVar> "," <list:DecVarList> ")" "=>" <expr:Expr> <end:@R> => Expr::Lambda{args: make_list(v,list), expr:Box::new(expr), span: Span::new(start, end)},
+    <start:@L> "(" ")" "=>" <expr:Expr> <end:@R> => Expr::Lambda{args: vec![], expr:Box::new(expr), span: Span::new(start, end)}
 }
 
 // Loop expressions
@@ -442,7 +448,6 @@ pub Atom: Expr = {
     <start:@L> <expr:Boolean> <end:@R> => expr,
     <start:@L> <expr:String> <end:@R> => expr,
     <start:@L> "(" <expr:Expr> ")" <end:@R> => expr,
-    <start:@L> "(" <expr:Expr> ! <end:@R> => expr,
     <start:@L> <expr:BlockExpr> <end:@R> => expr,
     <start:@L> <expr:FunctionCall> <end:@R> => expr,
     <start:@L> <expr:VecExpr> <end:@R> => expr,
