@@ -1,10 +1,14 @@
 use crate::hulk_semantic_check::semantic_context::hulk_function::{HulkFunction, HulkFunctionRef};
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
+use crate::hulk_semantic_check::semantic_context::var_collector_context::{
+    VarCollectorContext, VarCollectorContextRef,
+};
 use std::collections::HashMap;
 
 pub struct TypeCollectorContext {
     types: HashMap<String, HulkTypeRef>,
     functions: HashMap<String, HulkFunctionRef>,
+    pub var_context: VarCollectorContextRef,
 }
 
 impl TypeCollectorContext {
@@ -12,6 +16,7 @@ impl TypeCollectorContext {
         Self {
             types: HashMap::new(),
             functions: HashMap::new(),
+            var_context: VarCollectorContext::new(),
         }
     }
 
@@ -66,15 +71,15 @@ impl TypeCollectorContext {
     pub fn set_protocol(&mut self, type_ref: HulkTypeRef) {
         self.types.insert(HulkType::get_name(&type_ref), type_ref);
     }
-    
-    pub fn get_hulk_type(&self, name:&str) -> Option<HulkTypeRef> {
+
+    pub fn get_hulk_type(&self, name: &str) -> Option<HulkTypeRef> {
         self.types.get(name).cloned()
     }
-    
-    pub fn has_hulk_type(&self, name:&str) -> bool {
+
+    pub fn has_hulk_type(&self, name: &str) -> bool {
         self.get_hulk_type(name).is_some()
     }
-    
+
     pub fn get_hulk_types(&self) -> Vec<HulkTypeRef> {
         self.types.values().cloned().collect()
     }
@@ -82,16 +87,17 @@ impl TypeCollectorContext {
     pub fn get_function(&self, name: &str) -> Option<HulkFunctionRef> {
         self.functions.get(name).cloned()
     }
-    
-    pub fn has_function(&self, name:&str) -> bool {
+
+    pub fn has_function(&self, name: &str) -> bool {
         self.get_function(name).is_some()
     }
-    
+
     pub fn get_functions(&self) -> Vec<HulkFunctionRef> {
         self.functions.values().cloned().collect()
     }
-    
+
     pub fn set_function(&mut self, function_ref: HulkFunctionRef) {
-        self.functions.insert(HulkFunction::get_name(&function_ref), function_ref);
+        self.functions
+            .insert(HulkFunction::get_name(&function_ref), function_ref);
     }
 }

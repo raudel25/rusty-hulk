@@ -9,7 +9,7 @@ pub const BOOLEAN_TYPE: &str = "Boolean";
 
 pub const ITERABLE_PROTOCOL: &str = "Iterable";
 pub const INDEXABLE_PROTOCOL: &str = "Indexable";
-pub const COMPARABLE_FUNCTION: &str = "Comparable";
+pub const COMPARABLE_PROTOCOL: &str = "Comparable";
 
 pub const TO_STRING_FUNCTION: &str = "toString";
 pub const HASH_FUNCTION: &str = "hash";
@@ -34,7 +34,7 @@ pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
 
     let iterable = HulkType::new(ITERABLE_PROTOCOL.to_string(), true);
     let indexable = HulkType::new(INDEXABLE_PROTOCOL.to_string(), true);
-    let comparable = HulkType::new(COMPARABLE_FUNCTION.to_string(), true);
+    let comparable = HulkType::new(COMPARABLE_PROTOCOL.to_string(), true);
 
     let to_string = HulkFunction::new(TO_STRING_FUNCTION.to_string(), vec![], Some(string.clone()));
     let hash = HulkFunction::new(HASH_FUNCTION.to_string(), vec![], Some(number.clone()));

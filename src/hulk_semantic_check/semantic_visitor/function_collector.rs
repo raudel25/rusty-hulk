@@ -2,7 +2,7 @@ use crate::hulk_ast::DecFunc;
 use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
-use crate::hulk_semantic_check::semantic_visitor::helper::{visit_dec_var, visit_imp_type};
+use crate::hulk_semantic_check::semantic_visitor::visit_helper::{visit_dec_var, visit_imp_type};
 use crate::hulk_semantic_check::SemanticError;
 use crate::hulk_visitor::NodeVisitor;
 
@@ -95,7 +95,7 @@ impl<'a> FunctionCollector<'a> {
 }
 
 impl<'a> NodeVisitor<bool> for FunctionCollector<'a> {
-    fn visit_expr(&mut self, _: &crate::hulk_ast::Expr) -> bool {
+    fn visit_main(&mut self, _: &crate::hulk_ast::Expr) -> bool {
         true
     }
 

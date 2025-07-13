@@ -1,15 +1,20 @@
-use crate::hulk_ast::{DecVar, Expr};
+use crate::hulk_ast::{BinaryOp, DecVar, Expr, ImpType, Span, UnaryOp};
 
 pub trait ExprVisitor<R> {
     fn visit_expr(&mut self, expr: &Expr) -> R {
         match expr {
-            Expr::Number(_, _) => self.visit_number(expr),
-            Expr::Variable(_, _) => self.visit_variable(expr),
-            Expr::String(_, _) => self.visit_string(expr),
-            Expr::Boolean(_, _) => self.visit_boolean(expr),
+            Expr::Number(value, _) => self.visit_number(value),
+            Expr::Variable(name, span) => self.visit_variable(name, span),
+            Expr::String(value, _) => self.visit_string(value),
+            Expr::Boolean(value, _) => self.visit_boolean(value),
             Expr::Vector(exprs, _) => self.visit_vector(exprs, expr),
-            Expr::BinaryOp { lhs, rhs, .. } => self.visit_binary(lhs, rhs, expr),
-            Expr::UnaryOp { expr: inner, .. } => self.visit_unary(inner, expr),
+            Expr::BinaryOp { lhs, rhs, op, span } => self.visit_binary(lhs, rhs, op, span),
+            Expr::UnaryOp {
+                expr: inner,
+                op,
+                span,
+                ..
+            } => self.visit_unary(inner, op, span),
             Expr::FunctionCall { args, .. } => self.visit_function_call(args, expr),
             Expr::VecExpr {
                 expr: body,
@@ -18,31 +23,32 @@ pub trait ExprVisitor<R> {
             } => self.visit_vec_expr(body, iterable, expr),
             Expr::Assign {
                 expr_set,
-                expr: val,
-                ..
-            } => self.visit_assign(expr_set, val, expr),
+                expr,
+                span,
+            } => self.visit_assign(expr_set, expr, span),
             Expr::IfElse {
                 condition,
                 then_branch,
                 else_branch,
-                ..
-            } => self.visit_if_else(condition, then_branch, else_branch, expr),
+                span,
+            } => self.visit_if_else(condition, then_branch, else_branch, span),
             Expr::For {
+                d,
                 iterable,
                 expr: body,
-                ..
-            } => self.visit_for(iterable, body, expr),
+                span,..
+            } => self.visit_for(d, iterable, body, span),
             Expr::While {
                 condition,
                 expr: body,
-                ..
-            } => self.visit_while(condition, body, expr),
-            Expr::Block { exprs, .. } => self.visit_block(exprs, expr),
+                span,
+            } => self.visit_while(condition, body, span),
+            Expr::Block { exprs, span } => self.visit_block(exprs, span),
             Expr::Let {
                 variables,
                 expr: body,
-                ..
-            } => self.visit_let(variables, body, expr),
+                span,
+            } => self.visit_let(variables, body, span),
             Expr::Property { expr: inner, .. } => self.visit_property(inner, expr),
             Expr::PropertyCall {
                 expr: inner, args, ..
@@ -51,36 +57,46 @@ pub trait ExprVisitor<R> {
             Expr::Index {
                 expr_arr,
                 expr: index,
-                ..
-            } => self.visit_index(expr_arr, index, expr),
-            Expr::As { expr: inner, .. } => self.visit_as(inner, expr),
-            Expr::Is { expr: inner, .. } => self.visit_is(inner, expr),
-            Expr::Lambda { args, expr: inner, .. } => self.visit_lambda(args, inner),
+                span,
+            } => self.visit_index(expr_arr, index, span),
+            Expr::As {
+                expr: inner,
+                imp_type,
+                span,
+            } => self.visit_as(inner, imp_type, span),
+            Expr::Is {
+                expr: inner,
+                imp_type,
+                span,
+            } => self.visit_is(inner, imp_type, span),
+            Expr::Lambda {
+                args, expr: inner, ..
+            } => self.visit_lambda(args, inner),
             Expr::Error => self.visit_error(),
         }
     }
 
-    fn visit_number(&mut self, expr: &Expr) -> R;
-    fn visit_variable(&mut self, expr: &Expr) -> R;
-    fn visit_string(&mut self, expr: &Expr) -> R;
-    fn visit_boolean(&mut self, expr: &Expr) -> R;
+    fn visit_number(&mut self, value: &String) -> R;
+    fn visit_variable(&mut self, name: &String, span: &Span) -> R;
+    fn visit_string(&mut self, value: &String) -> R;
+    fn visit_boolean(&mut self, value: &bool) -> R;
     fn visit_vector(&mut self, elements: &Vec<Expr>, whole: &Expr) -> R;
-    fn visit_binary(&mut self, lhs: &Expr, rhs: &Expr, whole: &Expr) -> R;
-    fn visit_unary(&mut self, inner: &Expr, whole: &Expr) -> R;
+    fn visit_binary(&mut self, lhs: &Expr, rhs: &Expr, op: &BinaryOp, span: &Span) -> R;
+    fn visit_unary(&mut self, inner: &Expr, op: &UnaryOp, span: &Span) -> R;
     fn visit_function_call(&mut self, args: &Vec<Expr>, whole: &Expr) -> R;
     fn visit_vec_expr(&mut self, body: &Expr, iterable: &Expr, whole: &Expr) -> R;
-    fn visit_assign(&mut self, lhs: &Expr, rhs: &Expr, whole: &Expr) -> R;
-    fn visit_if_else(&mut self, cond: &Expr, then: &Expr, els: &Expr, whole: &Expr) -> R;
-    fn visit_for(&mut self, iterable: &Expr, body: &Expr, whole: &Expr) -> R;
-    fn visit_while(&mut self, cond: &Expr, body: &Expr, whole: &Expr) -> R;
-    fn visit_block(&mut self, exprs: &Vec<Expr>, whole: &Expr) -> R;
-    fn visit_let(&mut self, vars: &Vec<(DecVar, Expr)>, body: &Expr, whole: &Expr) -> R;
+    fn visit_assign(&mut self, expr_set: &Expr, expr: &Expr, span: &Span) -> R;
+    fn visit_if_else(&mut self, cond: &Expr, then: &Expr, els: &Expr, span: &Span) -> R;
+    fn visit_for(&mut self,d:&DecVar, iterable: &Expr, body: &Expr, span: &Span) -> R;
+    fn visit_while(&mut self, cond: &Expr, body: &Expr, span: &Span) -> R;
+    fn visit_block(&mut self, exprs: &Vec<Expr>, span: &Span) -> R;
+    fn visit_let(&mut self, vars: &Vec<(DecVar, Expr)>, body: &Expr, span: &Span) -> R;
     fn visit_property(&mut self, inner: &Expr, whole: &Expr) -> R;
     fn visit_property_call(&mut self, inner: &Expr, args: &Vec<Expr>, whole: &Expr) -> R;
     fn visit_new_type(&mut self, args: &Vec<Expr>, whole: &Expr) -> R;
-    fn visit_index(&mut self, arr: &Expr, idx: &Expr, whole: &Expr) -> R;
-    fn visit_as(&mut self, inner: &Expr, whole: &Expr) -> R;
-    fn visit_is(&mut self, inner: &Expr, whole: &Expr) -> R;
+    fn visit_index(&mut self, arr: &Expr, idx: &Expr, span: &Span) -> R;
+    fn visit_as(&mut self, inner: &Expr, imp_type: &ImpType, span: &Span) -> R;
+    fn visit_is(&mut self, inner: &Expr, imp_type: &ImpType, span: &Span) -> R;
     fn visit_lambda(&mut self, args: &Vec<DecVar>, inner: &Expr) -> R;
     fn visit_error(&mut self) -> R;
 }

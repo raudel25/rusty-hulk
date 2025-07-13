@@ -235,6 +235,10 @@ impl HulkType {
         false
     }
 
+    pub fn minimum_subtype(a: &HulkTypeRef, b: &HulkTypeRef) -> Option<HulkTypeRef>{
+        todo!()  
+    }
+
     // pub fn minimum_subtype<'b>(a: &HulkTypeRef, b: &HulkTypeRef) -> Option<HulkTypeRef> {
     //     let ancestors_a = a.borrow().get_ancestors();
     //     let ancestors_b = b.borrow().get_ancestors();

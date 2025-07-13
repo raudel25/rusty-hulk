@@ -3,7 +3,7 @@ use crate::hulk_ast::{DecFunc, DecProtocol, DecType, DecVar, Expr, Node, Span};
 pub trait NodeVisitor<R> {
     fn visit_node(&mut self, node: &Node) -> R {
         match node {
-            Node::Expression(expr) => self.visit_expr(expr),
+            Node::Expression(expr) => self.visit_main(expr),
             Node::Function { d, body, span } => self.visit_function(d, body, span),
             Node::Type {
                 d,
@@ -16,7 +16,7 @@ pub trait NodeVisitor<R> {
         }
     }
 
-    fn visit_expr(&mut self, expr: &Expr) -> R;
+    fn visit_main(&mut self, expr: &Expr) -> R;
     fn visit_function(&mut self, d: &DecFunc, body: &Expr, span: &Span) -> R;
     fn visit_type(
         &mut self,

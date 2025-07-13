@@ -19,7 +19,7 @@ impl<'a> TypeCollector<'a> {
 }
 
 impl NodeVisitor<bool> for TypeCollector<'_> {
-    fn visit_expr(&mut self, _: &crate::hulk_ast::Expr) -> bool {
+    fn visit_main(&mut self, _: &crate::hulk_ast::Expr) -> bool {
         true
     }
 

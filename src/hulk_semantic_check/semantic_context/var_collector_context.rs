@@ -1,14 +1,14 @@
-use crate::hulk_semantic_check::semantic_context::hulk_type::HulkTypeRef;
+use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
 pub type VarCollectorContextRef = Rc<RefCell<VarCollectorContext>>;
 
-struct VarCollectorContext {
+pub struct VarCollectorContext {
     parent: Option<VarCollectorContextRef>,
     children: Vec<VarCollectorContextRef>,
-    variables: HashMap<String, Option<HulkTypeRef>>,
+    variables: HashMap<String, InferenceState>,
 }
 
 impl VarCollectorContext {
@@ -33,12 +33,15 @@ impl VarCollectorContext {
         context_ref.borrow_mut().children.push(child.clone());
         child
     }
-    
+
     pub fn get_children(context_ref: &VarCollectorContextRef) -> Vec<VarCollectorContextRef> {
         context_ref.borrow().children.clone()
     }
 
-    pub fn get_variable(context_ref: &VarCollectorContextRef, name: &str) -> Option<Option<HulkTypeRef>> {
+    pub fn get_variable(
+        context_ref: &VarCollectorContextRef,
+        name: &str,
+    ) -> Option<InferenceState> {
         let context_borrowed = context_ref.borrow();
         if let Some(var) = context_borrowed.variables.get(name) {
             return Some(var.clone());
@@ -55,18 +58,117 @@ impl VarCollectorContext {
         Self::get_variable(context_ref, name).is_some()
     }
 
-    pub fn get_variables(context_ref: &VarCollectorContextRef) -> Vec<(String, Option<HulkTypeRef>)> {
-        context_ref.borrow().variables
+    pub fn get_variables(context_ref: &VarCollectorContextRef) -> Vec<(String, InferenceState)> {
+        context_ref
+            .borrow()
+            .variables
             .iter()
             .map(|(name, var)| (name.clone(), var.clone()))
             .collect()
     }
 
     pub fn set_variable(context_ref: &VarCollectorContextRef, name: &str) {
-        context_ref.borrow_mut().variables.insert(name.to_string(), None);
+        context_ref
+            .borrow_mut()
+            .variables
+            .insert(name.to_string(), InferenceState::None);
     }
 
-    pub fn set_variable_with_type(context_ref: &VarCollectorContextRef, name: &str, type_ref: HulkTypeRef) {
-        context_ref.borrow_mut().variables.insert(name.to_string(), Some(type_ref));
+    pub fn set_variable_with_state(
+        context_ref: &VarCollectorContextRef,
+        name: &str,
+        new_state: InferenceState,
+    ) {
+        if let Some(state) = context_ref.borrow_mut().variables.get_mut(name) {
+            state.replace(new_state);
+        } else {
+            context_ref
+                .borrow_mut()
+                .variables
+                .insert(name.to_string(), new_state);
+        }
+    }
+}
+
+pub enum InferenceState {
+    Equal(HulkTypeRef),
+    Parent(HulkTypeRef),
+    Child(HulkTypeRef),
+    Between(HulkTypeRef, HulkTypeRef),
+    None,
+}
+
+impl Clone for InferenceState {
+    fn clone(&self) -> Self {
+        match self {
+            InferenceState::Equal(type_ref) => InferenceState::Equal(type_ref.clone()),
+            InferenceState::Parent(type_ref) => InferenceState::Parent(type_ref.clone()),
+            InferenceState::Child(type_ref) => InferenceState::Child(type_ref.clone()),
+            InferenceState::Between(parent, child) => {
+                InferenceState::Between(parent.clone(), child.clone())
+            }
+            InferenceState::None => InferenceState::None,
+        }
+    }
+}
+
+impl InferenceState {
+    pub fn get_type(&self) -> Option<HulkTypeRef> {
+        match self {
+            InferenceState::Equal(type_ref)
+            | InferenceState::Child(type_ref)
+            | InferenceState::Parent(type_ref)
+            | InferenceState::Between(type_ref, _) => Some(type_ref.clone()),
+            InferenceState::None => None,
+        }
+    }
+
+    pub fn has_type(&self) -> bool {
+        match self {
+            InferenceState::None => false,
+            _ => true,
+        }
+    }
+    pub fn replace(&mut self, new_state: InferenceState) {
+        match (self.clone(), new_state) {
+            (InferenceState::None, new_state) => *self = new_state,
+            (_, InferenceState::None) => {}
+            (InferenceState::Equal(_), _) => {}
+            (InferenceState::Parent(state), InferenceState::Parent(new_state)) => {
+                if HulkType::is_subtype_of(&state, &new_state) {
+                    *self = InferenceState::Parent(new_state);
+                }
+            }
+            (InferenceState::Child(state), InferenceState::Child(new_state)) => {
+                if HulkType::is_subtype_of(&new_state, &state) {
+                    *self = InferenceState::Child(new_state);
+                }
+            }
+            (InferenceState::Parent(state), InferenceState::Child(new_state)) => {
+                if HulkType::is_subtype_of(&new_state, &state) {
+                    *self = InferenceState::Between(state, new_state);
+                }
+            }
+            (InferenceState::Child(state), InferenceState::Parent(new_state)) => {
+                if HulkType::is_subtype_of(&state, &new_state) {
+                    *self = InferenceState::Between(new_state, state);
+                }
+            }
+            (InferenceState::Between(state_p, state_c), InferenceState::Parent(new_state)) => {
+                if HulkType::is_subtype_of(&new_state, &state_p)
+                    && HulkType::is_subtype_of(&state_c, &new_state)
+                {
+                    *self = InferenceState::Between(new_state, state_c);
+                }
+            }
+            (InferenceState::Between(state_p, state_c), InferenceState::Child(new_state)) => {
+                if HulkType::is_subtype_of(&new_state, &state_p)
+                    && HulkType::is_subtype_of(&state_c, &new_state)
+                {
+                    *self = InferenceState::Between(state_p, new_state);
+                }
+            }
+            (_, _) => {}
+        }
     }
 }
