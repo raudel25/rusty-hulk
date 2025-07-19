@@ -453,7 +453,6 @@ pub Atom: Expr = {
     <start:@L> <expr:VecExpr> <end:@R> => expr,
     <start:@L> <expr:Vector> <end:@R> => expr,
     <start:@L> <expr:PropertyExpr> <end:@R> => expr,
-    <start:@L> <expr:PropertyCall> <end:@R> => expr,
     <start:@L> <expr:NewType> <end:@R> => expr,
     <start:@L> <expr:Index> <end:@R> => expr
 };
@@ -468,8 +467,8 @@ pub ExprList: Vec<Expr> = {
 };
 
 pub FunctionCall: Expr = {
-    <start:@L> <s:Identifier> "(" <args:ExprList> ")" <end:@R> => make_function_call(s, args, start, end),
-    <start:@L> <s:Identifier> "("  ")" <end:@R> => make_function_call(s, vec![], start, end)
+    <start:@L> <s:Atom> "(" <args:ExprList> ")" <end:@R> => make_function_call(s, args, start, end),
+    <start:@L> <s:Atom> "("  ")" <end:@R> => make_function_call(s, vec![], start, end)
 };
 
 pub VecExpr: Expr = {
@@ -506,13 +505,6 @@ pub Is: Expr = {
     <start:@L> <expr:Atom> "is" <imp_type:ImpType> <end:@R> => Expr::Is{expr: Box::new(expr), imp_type, span: Span::new(start, end)},
     ErrorBinaryAsIs<"is">
 }
-
-pub PropertyCall: Expr = {
-    <start:@L> <expr:Atom> "." <s:Identifier> "(" <args:ExprList> ")" <end:@R> => make_property_call(expr, s, args, start, end),
-    <start:@L> <expr:Atom> "." ! "(" <args:ExprList> ")" <end:@R> =>new_parser_error::<Expr>(errors, "Expected function name after '.'", start, end),
-    <start:@L> <expr:Atom> "." <s:Identifier> "("  ")" <end:@R> => make_property_call(expr, s, vec![], start, end),
-    <start:@L> <expr:Atom> "." ! "("  ")" <end:@R> => new_parser_error::<Expr>(errors, "Expected function name name after '.'", start, end)
-};
 
 pub NewType: Expr = {
     <start:@L> "new" <s:Identifier> "(" <args:ExprList> ")" <end:@R> => make_new_type(s, args, start, end),

@@ -7,7 +7,7 @@ pub trait ExprVisitor<R> {
             Expr::Variable(name, span) => self.visit_variable(name, span),
             Expr::String(value, _) => self.visit_string(value),
             Expr::Boolean(value, _) => self.visit_boolean(value),
-            Expr::Vector(exprs, _) => self.visit_vector(exprs, expr),
+            Expr::Vector(exprs, span) => self.visit_vector(exprs, span),
             Expr::BinaryOp { lhs, rhs, op, span } => self.visit_binary(lhs, rhs, op, span),
             Expr::UnaryOp {
                 expr: inner,
@@ -15,12 +15,16 @@ pub trait ExprVisitor<R> {
                 span,
                 ..
             } => self.visit_unary(inner, op, span),
-            Expr::FunctionCall { args, .. } => self.visit_function_call(args, expr),
+            Expr::FunctionCall { invoke, args, span } => {
+                self.visit_function_call(invoke, args, span)
+            }
             Expr::VecExpr {
+                variable,
                 expr: body,
                 iterable,
+                span,
                 ..
-            } => self.visit_vec_expr(body, iterable, expr),
+            } => self.visit_vec_expr(variable, body, iterable, span),
             Expr::Assign {
                 expr_set,
                 expr,
@@ -36,7 +40,8 @@ pub trait ExprVisitor<R> {
                 d,
                 iterable,
                 expr: body,
-                span,..
+                span,
+                ..
             } => self.visit_for(d, iterable, body, span),
             Expr::While {
                 condition,
@@ -49,10 +54,11 @@ pub trait ExprVisitor<R> {
                 expr: body,
                 span,
             } => self.visit_let(variables, body, span),
-            Expr::Property { expr: inner, .. } => self.visit_property(inner, expr),
-            Expr::PropertyCall {
-                expr: inner, args, ..
-            } => self.visit_property_call(inner, args, expr),
+            Expr::Property {
+                expr: inner,
+                name,
+                span,
+            } => self.visit_property(name, inner, span),
             Expr::NewType { args, .. } => self.visit_new_type(args, expr),
             Expr::Index {
                 expr_arr,
@@ -80,19 +86,18 @@ pub trait ExprVisitor<R> {
     fn visit_variable(&mut self, name: &String, span: &Span) -> R;
     fn visit_string(&mut self, value: &String) -> R;
     fn visit_boolean(&mut self, value: &bool) -> R;
-    fn visit_vector(&mut self, elements: &Vec<Expr>, whole: &Expr) -> R;
+    fn visit_vector(&mut self, elements: &Vec<Expr>, span: &Span) -> R;
     fn visit_binary(&mut self, lhs: &Expr, rhs: &Expr, op: &BinaryOp, span: &Span) -> R;
     fn visit_unary(&mut self, inner: &Expr, op: &UnaryOp, span: &Span) -> R;
-    fn visit_function_call(&mut self, args: &Vec<Expr>, whole: &Expr) -> R;
-    fn visit_vec_expr(&mut self, body: &Expr, iterable: &Expr, whole: &Expr) -> R;
+    fn visit_function_call(&mut self, invoke: &Expr, args: &Vec<Expr>, span: &Span) -> R;
+    fn visit_vec_expr(&mut self, var: &DecVar, body: &Expr, iterable: &Expr, span: &Span) -> R;
     fn visit_assign(&mut self, expr_set: &Expr, expr: &Expr, span: &Span) -> R;
     fn visit_if_else(&mut self, cond: &Expr, then: &Expr, els: &Expr, span: &Span) -> R;
-    fn visit_for(&mut self,d:&DecVar, iterable: &Expr, body: &Expr, span: &Span) -> R;
+    fn visit_for(&mut self, d: &DecVar, iterable: &Expr, body: &Expr, span: &Span) -> R;
     fn visit_while(&mut self, cond: &Expr, body: &Expr, span: &Span) -> R;
     fn visit_block(&mut self, exprs: &Vec<Expr>, span: &Span) -> R;
     fn visit_let(&mut self, vars: &Vec<(DecVar, Expr)>, body: &Expr, span: &Span) -> R;
-    fn visit_property(&mut self, inner: &Expr, whole: &Expr) -> R;
-    fn visit_property_call(&mut self, inner: &Expr, args: &Vec<Expr>, whole: &Expr) -> R;
+    fn visit_property(&mut self, name: &String, inner: &Expr, span: &Span) -> R;
     fn visit_new_type(&mut self, args: &Vec<Expr>, whole: &Expr) -> R;
     fn visit_index(&mut self, arr: &Expr, idx: &Expr, span: &Span) -> R;
     fn visit_as(&mut self, inner: &Expr, imp_type: &ImpType, span: &Span) -> R;

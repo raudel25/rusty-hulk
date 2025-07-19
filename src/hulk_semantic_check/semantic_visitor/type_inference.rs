@@ -11,7 +11,9 @@ use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCo
 use crate::hulk_semantic_check::semantic_context::var_collector_context::{
     InferenceState, VarCollectorContext, VarCollectorContextRef,
 };
-use crate::hulk_semantic_check::semantic_visitor::create_helper::create_iterable;
+use crate::hulk_semantic_check::semantic_visitor::create_helper::{
+    create_invoke, create_iterable, create_vector,
+};
 use crate::hulk_semantic_check::semantic_visitor::inference_helper::{
     inference_binary_op, inference_binary_op_inner, inference_expr, inference_unary_op,
     inference_unary_op_inner,
@@ -102,8 +104,26 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         self.type_context.get_hulk_type(BOOLEAN_TYPE)
     }
 
-    fn visit_vector(&mut self, elements: &Vec<Expr>, whole: &Expr) -> Option<HulkTypeRef> {
-        todo!()
+    fn visit_vector(&mut self, elements: &Vec<Expr>, _: &Span) -> Option<HulkTypeRef> {
+        if elements.is_empty() {
+            return Some(create_vector(
+                self.type_context,
+                self.type_context.get_hulk_type(OBJECT_TYPE).unwrap(),
+            ));
+        }
+
+        let mut element_type: Option<HulkTypeRef> = None;
+
+        for element in elements {
+            if element_type.is_none() {
+                continue;
+            }
+            if let Some(value) = self.visit_expr(element) {
+                element_type = HulkType::minimum_subtype(&element_type.unwrap(), &value);
+            }
+        }
+
+        element_type
     }
 
     fn visit_binary(
@@ -147,17 +167,27 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         Some(inference_unary_op(self.type_context, op))
     }
 
-    fn visit_function_call(&mut self, args: &Vec<Expr>, whole: &Expr) -> Option<HulkTypeRef> {
+    fn visit_function_call(
+        &mut self,
+        invoke: &Expr,
+        args: &Vec<Expr>,
+        _: &Span,
+    ) -> Option<HulkTypeRef> {
         todo!()
     }
 
     fn visit_vec_expr(
         &mut self,
+        var: &DecVar,
         body: &Expr,
         iterable: &Expr,
-        whole: &Expr,
+        _: &Span,
     ) -> Option<HulkTypeRef> {
-        todo!()
+        if let Some(body_type) = self.visit_for(var, iterable, body, &Span::default()) {
+            return Some(create_vector(self.type_context, body_type));
+        }
+
+        None
     }
 
     fn visit_assign(&mut self, expr_set: &Expr, expr: &Expr, _: &Span) -> Option<HulkTypeRef> {
@@ -317,17 +347,14 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         body_type
     }
 
-    fn visit_property(&mut self, inner: &Expr, whole: &Expr) -> Option<HulkTypeRef> {
-        todo!()
-    }
+    fn visit_property(&mut self, name: &String, inner: &Expr, _: &Span) -> Option<HulkTypeRef> {
+        if let Some(inner_type) = self.visit_expr(inner) {
+            if let Some(type_v) = HulkType::get_property(&inner_type, name.as_ref()) {
+                return Some(type_v);
+            }
+        }
 
-    fn visit_property_call(
-        &mut self,
-        inner: &Expr,
-        args: &Vec<Expr>,
-        whole: &Expr,
-    ) -> Option<HulkTypeRef> {
-        todo!()
+        None
     }
 
     fn visit_new_type(&mut self, args: &Vec<Expr>, whole: &Expr) -> Option<HulkTypeRef> {
@@ -380,7 +407,39 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
     }
 
     fn visit_lambda(&mut self, args: &Vec<DecVar>, inner: &Expr) -> Option<HulkTypeRef> {
-        todo!()
+        let child = VarCollectorContext::new_child(&self.current_context);
+        let mut arg_types = vec![];
+
+        for arg in args {
+            if let Ok((name, var_type)) = visit_dec_var(self.type_context, arg) {
+                arg_types.push(var_type.clone());
+                VarCollectorContext::set_variable_with_state(
+                    &child,
+                    name.as_ref(),
+                    match var_type {
+                        None => InferenceState::None,
+                        Some(var_type) => InferenceState::Equal(var_type),
+                    },
+                )
+            }
+        }
+
+        let aux = self.current_context.clone();
+        self.current_context = child;
+
+        let inner_type = self.visit_expr(inner);
+
+        self.current_context = aux;
+
+        if arg_types.iter().any(|t| t.is_none()) || inner_type.is_none() {
+            return None;
+        }
+
+        Some(create_invoke(
+            self.type_context,
+            arg_types.iter().map(|t| t.clone().unwrap()).collect(),
+            inner_type.unwrap(),
+        ))
     }
 
     fn visit_error(&mut self) -> Option<HulkTypeRef> {

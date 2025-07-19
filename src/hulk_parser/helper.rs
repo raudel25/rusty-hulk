@@ -51,28 +51,14 @@ pub fn make_if_else_expr(d: (Expr, Expr), else_branch: Expr, start: usize, end: 
     }
 }
 
-pub fn make_function_call(name: String, args: Vec<Expr>, start: usize, end: usize) -> Expr {
+pub fn make_function_call(invoke: Expr, args: Vec<Expr>, start: usize, end: usize) -> Expr {
     Expr::FunctionCall {
-        name,
+        invoke: Box::new(invoke),
         args,
         span: Span::new(start, end),
     }
 }
 
-pub fn make_property_call(
-    expr: Expr,
-    name: String,
-    args: Vec<Expr>,
-    start: usize,
-    end: usize,
-) -> Expr {
-    Expr::PropertyCall {
-        expr: Box::new(expr),
-        name,
-        args,
-        span: Span::new(start, end),
-    }
-}
 
 pub fn make_new_type(name: String, args: Vec<Expr>, start: usize, end: usize) -> Expr {
     Expr::NewType {

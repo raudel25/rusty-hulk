@@ -19,7 +19,7 @@ pub enum Expr {
         span: Span,
     },
     FunctionCall {
-        name: String,
+        invoke: Box<Expr>,
         args: Vec<Expr>,
         span: Span,
     },
@@ -63,12 +63,6 @@ pub enum Expr {
     Property {
         expr: Box<Expr>,
         name: String,
-        span: Span,
-    },
-    PropertyCall {
-        expr: Box<Expr>,
-        name: String,
-        args: Vec<Expr>,
         span: Span,
     },
     NewType {
@@ -118,7 +112,6 @@ impl Expr {
             | Expr::Block { span, .. }
             | Expr::Let { span, .. }
             | Expr::Property { span, .. }
-            | Expr::PropertyCall { span, .. }
             | Expr::NewType { span, .. }
             | Expr::Index { span, .. }
             | Expr::Is { span, .. }
