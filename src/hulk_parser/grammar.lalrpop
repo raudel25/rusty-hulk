@@ -179,7 +179,6 @@ pub Expr: Expr = {
     <start:@L> <expr:AssignExpr> <end:@R> => expr,
     <start:@L> <expr:LoopExpr> <end:@R> => expr,
     <start:@L> <expr:IfElseExpr> <end:@R> => expr,
-    <start:@L> <expr:Is> <end:@R> => expr,
     <start:@L> <expr:As> <end:@R> => expr
 };
 
@@ -392,6 +391,7 @@ pub BoolFact: Expr = {
 
 pub BoolAtom: Expr = {
     <start:@L> <expr:CompExpr> <end:@R> => expr,
+    <start:@L> <expr:Is> <end:@R> => expr,
     <start:@L> <expr:AritExpr> <end:@R> => expr
 };
 

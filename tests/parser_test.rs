@@ -279,13 +279,13 @@ fn test_19() {
 #[test]
 fn test_20() {
     let code = "
-    function count(vector: [String]): Number
+    function count(vector: String[]): Number
         => let a = 0 in
             for (char in vector)
                 let b = a in a := b + 1;
 
     let a = ['h', 'e', 'l', 'l', 'o'] in {
-        let b: [Number] = [[1, 2], [3, 4]] in print('hello');
+        let b: Number[][] = [[1, 2], [3, 4]] in print('hello');
         print(count(a));
     }
     ";

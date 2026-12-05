@@ -88,13 +88,12 @@ impl VarCollectorContext {
         name: &str,
         new_state: InferenceState,
     ) {
-        if let Some(state) = context_ref.borrow_mut().variables.get_mut(name) {
+        let mut context = context_ref.borrow_mut();
+
+        if let Some(state) = context.variables.get_mut(name) {
             state.replace(new_state);
         } else {
-            context_ref
-                .borrow_mut()
-                .variables
-                .insert(name.to_string(), new_state);
+            context.variables.insert(name.to_string(), new_state);
         }
     }
 }
