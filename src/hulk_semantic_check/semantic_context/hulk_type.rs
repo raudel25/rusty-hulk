@@ -1,4 +1,7 @@
 use crate::hulk_semantic_check::semantic_context::hulk_function::{HulkFunction, HulkFunctionRef};
+use crate::hulk_semantic_check::semantic_context::var_collector_context::{
+    VarCollectorContext, VarCollectorContextRef,
+};
 use std::collections::HashSet;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
@@ -13,6 +16,7 @@ pub struct HulkType {
     protocols: HashMap<String, HulkTypeRef>,
     functions: HashMap<String, HulkFunctionRef>,
     properties: HashMap<String, HulkTypeRef>,
+    property_context: VarCollectorContextRef,
 }
 
 impl PartialEq for HulkType {
@@ -33,6 +37,7 @@ impl HulkType {
             protocols: HashMap::new(),
             functions: HashMap::new(),
             properties: HashMap::new(),
+            property_context: VarCollectorContext::new(),
         }))
     }
 
@@ -45,11 +50,20 @@ impl HulkType {
             protocols: HashMap::new(),
             functions: HashMap::new(),
             properties: HashMap::new(),
+            property_context: VarCollectorContext::new(),
         }))
+    }
+    
+    pub fn get_property_context(type_ref: &HulkTypeRef) -> VarCollectorContextRef {
+        type_ref.borrow().property_context.clone()
     }
 
     pub fn set_parent(type_ref: &HulkTypeRef, parent: HulkTypeRef) {
         type_ref.borrow_mut().parent = Some(parent);
+    }
+
+    pub fn get_new_function(type_ref: &HulkTypeRef) -> Option<HulkFunctionRef> {
+        type_ref.borrow_mut().new_function.clone()
     }
 
     pub fn set_new_function(type_ref: &HulkTypeRef, new_function: HulkFunctionRef) {
@@ -108,11 +122,8 @@ impl HulkType {
         properties
     }
 
-    pub fn set_property(type_ref: &HulkTypeRef, property: HulkTypeRef) {
-        type_ref
-            .borrow_mut()
-            .properties
-            .insert(HulkType::get_name(&property), property);
+    pub fn set_property(type_ref: &HulkTypeRef, name: String, property: HulkTypeRef) {
+        type_ref.borrow_mut().properties.insert(name, property);
     }
 
     pub fn get_function(type_ref: &HulkTypeRef, name: &str) -> Option<HulkFunctionRef> {
@@ -160,6 +171,10 @@ impl HulkType {
             .borrow_mut()
             .functions
             .insert(HulkFunction::get_name(&funcion), funcion);
+    }
+
+    pub fn set_function_with_name(type_ref: &HulkTypeRef, name: String, funcion: HulkFunctionRef) {
+        type_ref.borrow_mut().functions.insert(name, funcion);
     }
 
     pub fn get_protocol(type_ref: &HulkTypeRef, name: &str) -> Option<HulkTypeRef> {
@@ -235,8 +250,8 @@ impl HulkType {
         false
     }
 
-    pub fn minimum_subtype(a: &HulkTypeRef, b: &HulkTypeRef) -> Option<HulkTypeRef>{
-        todo!()  
+    pub fn minimum_subtype(a: &HulkTypeRef, b: &HulkTypeRef) -> Option<HulkTypeRef> {
+        todo!()
     }
 
     // pub fn minimum_subtype<'b>(a: &HulkTypeRef, b: &HulkTypeRef) -> Option<HulkTypeRef> {

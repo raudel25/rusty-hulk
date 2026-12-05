@@ -1,9 +1,15 @@
-use crate::hulk_ast::{BinaryOp, Expr, UnaryOp};
-use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{BOOLEAN_TYPE, COMPARABLE_PROTOCOL, NUMBER_TYPE, STRING_TYPE};
+use crate::hulk_ast::{BinaryOp, DecVar, Expr, UnaryOp};
+use crate::hulk_semantic_check::semantic_context::hulk_function::{HulkFunction, HulkFunctionRef};
+use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
+    BOOLEAN_TYPE, COMPARABLE_PROTOCOL, NUMBER_TYPE, STRING_TYPE,
+};
 use crate::hulk_semantic_check::semantic_context::hulk_type::HulkTypeRef;
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
-use crate::hulk_semantic_check::semantic_context::var_collector_context::{InferenceState, VarCollectorContext, VarCollectorContextRef};
+use crate::hulk_semantic_check::semantic_context::var_collector_context::{
+    InferenceState, VarCollectorContext, VarCollectorContextRef,
+};
 use crate::hulk_semantic_check::semantic_visitor::create_helper::create_indexable;
+use crate::hulk_semantic_check::semantic_visitor::visit_helper::visit_dec_var;
 
 pub fn inference_binary_op(type_context: &TypeCollectorContext, op: &BinaryOp) -> HulkTypeRef {
     match op {
@@ -79,12 +85,77 @@ pub fn inference_expr(
             VarCollectorContext::set_variable_with_state(context, name, inference_state);
         }
         Expr::Index { expr_arr, .. } => {
-            let inner_type=inference_state.get_type();
+            let inner_type = inference_state.get_type();
             if let Some(inner_type) = inner_type {
-                let indexable=create_indexable(type_context, inner_type);
-                inference_expr(type_context, context, expr_arr, InferenceState::Child(indexable));
+                let indexable = create_indexable(type_context, inner_type);
+                inference_expr(
+                    type_context,
+                    context,
+                    expr_arr,
+                    InferenceState::Child(indexable),
+                );
             }
         }
         _ => {}
     }
+}
+
+pub fn inference_function_call(
+    type_context: &mut TypeCollectorContext,
+    current_context: &VarCollectorContextRef,
+    f: &HulkFunctionRef,
+    args: &Vec<Expr>,
+    args_type: &Vec<Option<HulkTypeRef>>,
+) {
+    let args_name: Vec<String> = HulkFunction::get_args(f)
+        .iter()
+        .map(|arg| arg.clone().0)
+        .collect();
+
+    if args.len() == args_name.len() {
+        for i in 0..args.len() {
+            let context = HulkFunction::get_var_context(f);
+            if let Some(arg) = args_type[i].clone() {
+                VarCollectorContext::set_variable_with_state(
+                    &context,
+                    args_name[i].as_str(),
+                    InferenceState::Parent(arg),
+                )
+            } else if let Some(type_v) =
+                VarCollectorContext::get_variable(&context, args_name[i].as_str())
+                    .unwrap()
+                    .get_type()
+            {
+                inference_expr(
+                    type_context,
+                    current_context,
+                    &args[i],
+                    InferenceState::Child(type_v),
+                );
+            }
+        }
+    }
+}
+
+pub fn inference_dec_var_expr(
+    type_context: &mut TypeCollectorContext,
+    context: &VarCollectorContextRef,
+    d: &DecVar,
+    value: Option<HulkTypeRef>,
+) {
+    let mut state = if let Some(value_type) = value {
+        InferenceState::Parent(value_type)
+    } else {
+        InferenceState::None
+    };
+
+    match visit_dec_var(type_context, d) {
+        Ok((_, type_v)) => match type_v {
+            Some(type_v) => state = InferenceState::Equal(type_v),
+            _ => (),
+        },
+        _ => (),
+    };
+
+    VarCollectorContext::set_variable_with_state(&context, d.name().as_str(), state);
 }

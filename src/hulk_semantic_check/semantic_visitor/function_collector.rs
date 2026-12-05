@@ -2,6 +2,7 @@ use crate::hulk_ast::DecFunc;
 use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
+use crate::hulk_semantic_check::semantic_visitor::type_inference::NEW_FUNCTION;
 use crate::hulk_semantic_check::semantic_visitor::visit_helper::{visit_dec_var, visit_imp_type};
 use crate::hulk_semantic_check::SemanticError;
 use crate::hulk_visitor::NodeVisitor;
@@ -101,7 +102,7 @@ impl<'a> NodeVisitor<bool> for FunctionCollector<'a> {
 
     fn visit_function(
         &mut self,
-        d: &crate::hulk_ast::DecFunc,
+        d: &DecFunc,
         _: &crate::hulk_ast::Expr,
         _: &crate::hulk_ast::Span,
     ) -> bool {
@@ -120,6 +121,20 @@ impl<'a> NodeVisitor<bool> for FunctionCollector<'a> {
         let name = d.name().clone();
 
         self.current_type = self.context.get_type(&name);
+        let current_type = self.current_type.clone().unwrap();
+
+        let mut args = vec![];
+        for arg in d.agrs() {
+            match visit_dec_var(self.context, arg) {
+                Ok(arg) => args.push(arg),
+                Err(e) => {
+                    ok = false;
+                    self.errors.push(e)
+                }
+            };
+        }
+        let f = HulkFunction::new(NEW_FUNCTION.to_string(), vec![], Some(current_type.clone()));
+        HulkType::set_new_function(&current_type, f);
 
         functions.iter().for_each(|f| ok = ok && self.visit_node(f));
 
@@ -132,7 +147,7 @@ impl<'a> NodeVisitor<bool> for FunctionCollector<'a> {
                 } => {
                     let parent = self.context.get_type(inherits_name);
 
-                    return if let Some(parent) = parent {
+                    if let Some(parent) = parent {
                         HulkType::set_parent(&self.current_type.clone().unwrap(), parent);
                         true
                     } else {
@@ -141,7 +156,7 @@ impl<'a> NodeVisitor<bool> for FunctionCollector<'a> {
                             span.clone(),
                         ));
                         false
-                    };
+                    }
                 }
                 crate::hulk_ast::DecType::NoInherits { .. } => true,
             };
@@ -154,7 +169,7 @@ impl<'a> NodeVisitor<bool> for FunctionCollector<'a> {
     fn visit_protocol(
         &mut self,
         d: &crate::hulk_ast::DecProtocol,
-        functions: &Vec<crate::hulk_ast::DecFunc>,
+        functions: &Vec<DecFunc>,
         _: &crate::hulk_ast::Span,
     ) -> bool {
         let mut ok = true;

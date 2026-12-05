@@ -104,6 +104,12 @@ impl DecType {
             DecType::WithInherits { name, .. } | DecType::NoInherits { name, .. } => name,
         }
     }
+
+    pub fn agrs(&self) -> &Vec<DecVar> {
+        match self {
+            DecType::WithInherits { args, .. } | DecType::NoInherits { args, .. } => args,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -161,6 +167,13 @@ impl DecFunc {
         match self {
             DecFunc::WithType { name, .. } | DecFunc::NoType { name, .. } => name.clone(),
             _ => String::from(""),
+        }
+    }
+
+    pub fn args(&self) -> Vec<DecVar> {
+        match self {
+            DecFunc::WithType { args, .. } | DecFunc::NoType { args, .. } => args.clone(),
+            _ => vec![],
         }
     }
 }

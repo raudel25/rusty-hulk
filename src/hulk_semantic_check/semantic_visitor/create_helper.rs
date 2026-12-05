@@ -1,5 +1,8 @@
-use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
-use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{BOOLEAN_TYPE, CURRENT_FUNCTION, GET_INDEX_FUNCTION, INDEXABLE_PROTOCOL, INVOKE_FUNCTION, ITERABLE_PROTOCOL, NEXT_FUNCTION, NUMBER_TYPE, OBJECT_TYPE, RESET_FUNCTION, SET_INDEX_FUNCTION};
+use crate::hulk_semantic_check::semantic_context::hulk_function::{HulkFunction, HulkFunctionRef};
+use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
+    BOOLEAN_TYPE, CURRENT_FUNCTION, GET_INDEX_FUNCTION, INDEXABLE_PROTOCOL, INVOKE_FUNCTION,
+    ITERABLE_PROTOCOL, NEXT_FUNCTION, NUMBER_TYPE, OBJECT_TYPE, RESET_FUNCTION, SET_INDEX_FUNCTION,
+};
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
 
@@ -23,7 +26,6 @@ pub fn create_vector(context: &mut TypeCollectorContext, inner_type: HulkTypeRef
     HulkType::set_protocol(&value, iterable);
     let indexable = create_indexable(context, inner_type);
     HulkType::set_protocol(&value, indexable);
-
 
     context.set_type(value.clone());
 
@@ -85,7 +87,31 @@ pub fn create_invoke(
     value
 }
 
-pub fn create_indexable(context: &mut TypeCollectorContext, inner_type: HulkTypeRef) -> HulkTypeRef {
+pub fn create_invoke_from_f(
+    context: &mut TypeCollectorContext,
+    f: &HulkFunctionRef,
+) -> Option<HulkTypeRef> {
+    let args: Vec<Option<HulkTypeRef>> = HulkFunction::get_args(f)
+        .into_iter()
+        .map(|arg| arg.1)
+        .collect();
+    let return_type = HulkFunction::get_return_type(f);
+
+    if return_type.is_none() || args.iter().any(|arg| arg.is_none()) {
+        return None;
+    }
+
+    Some(create_invoke(
+        context,
+        args.into_iter().map(|arg| arg.unwrap()).collect(),
+        return_type.unwrap(),
+    ))
+}
+
+pub fn create_indexable(
+    context: &mut TypeCollectorContext,
+    inner_type: HulkTypeRef,
+) -> HulkTypeRef {
     let inner_name = HulkType::get_name(&inner_type);
     let name = format!("{}[{}]", inner_name, NUMBER_TYPE);
 

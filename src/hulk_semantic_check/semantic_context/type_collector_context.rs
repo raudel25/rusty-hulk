@@ -8,7 +8,7 @@ use std::collections::HashMap;
 pub struct TypeCollectorContext {
     types: HashMap<String, HulkTypeRef>,
     functions: HashMap<String, HulkFunctionRef>,
-    pub var_context: VarCollectorContextRef,
+    pub main_context: VarCollectorContextRef,
 }
 
 impl TypeCollectorContext {
@@ -16,7 +16,7 @@ impl TypeCollectorContext {
         Self {
             types: HashMap::new(),
             functions: HashMap::new(),
-            var_context: VarCollectorContext::new(),
+            main_context: VarCollectorContext::new(),
         }
     }
 

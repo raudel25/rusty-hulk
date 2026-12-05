@@ -5,6 +5,7 @@ use crate::hulk_semantic_check::semantic_context::sematic_error::SemanticError;
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
 use crate::hulk_semantic_check::semantic_visitor::function_collector::FunctionCollector;
 use crate::hulk_semantic_check::semantic_visitor::type_collector::TypeCollector;
+use crate::hulk_semantic_check::semantic_visitor::type_inference::TypeInference;
 use crate::hulk_visitor::NodeVisitor;
 use std::collections::HashSet;
 
@@ -19,9 +20,11 @@ pub fn semantic_check(program: &Vec<Node>) -> Result<(), Vec<SemanticError>> {
         all_errors.extend(errors);
     }
 
-    if let Err(errors) = collect_functions(&mut context, program) {
-        all_errors.extend(errors);
-    }
+     if let Err(errors) = collect_functions(&mut context, program) {
+         all_errors.extend(errors);
+     }
+
+    inference_type(&mut context, program);
 
     if all_errors.is_empty() {
         Ok(())
@@ -77,6 +80,12 @@ fn collect_functions(
     } else {
         Err(errors)
     }
+}
+
+fn inference_type(context: &mut TypeCollectorContext, program: &Vec<Node>) {
+    let mut visitor = TypeInference::new(context);
+
+    visitor.visit(program);
 }
 
 fn detect_father_cycle(context: &mut TypeCollectorContext) -> Vec<Vec<String>> {

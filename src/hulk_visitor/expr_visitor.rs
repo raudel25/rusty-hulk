@@ -59,7 +59,7 @@ pub trait ExprVisitor<R> {
                 name,
                 span,
             } => self.visit_property(name, inner, span),
-            Expr::NewType { args, .. } => self.visit_new_type(args, expr),
+            Expr::NewType { args, name, span } => self.visit_new_type(name, args, span),
             Expr::Index {
                 expr_arr,
                 expr: index,
@@ -98,7 +98,7 @@ pub trait ExprVisitor<R> {
     fn visit_block(&mut self, exprs: &Vec<Expr>, span: &Span) -> R;
     fn visit_let(&mut self, vars: &Vec<(DecVar, Expr)>, body: &Expr, span: &Span) -> R;
     fn visit_property(&mut self, name: &String, inner: &Expr, span: &Span) -> R;
-    fn visit_new_type(&mut self, args: &Vec<Expr>, whole: &Expr) -> R;
+    fn visit_new_type(&mut self, name: &String, args: &Vec<Expr>, span: &Span) -> R;
     fn visit_index(&mut self, arr: &Expr, idx: &Expr, span: &Span) -> R;
     fn visit_as(&mut self, inner: &Expr, imp_type: &ImpType, span: &Span) -> R;
     fn visit_is(&mut self, inner: &Expr, imp_type: &ImpType, span: &Span) -> R;

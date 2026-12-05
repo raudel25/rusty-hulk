@@ -3,8 +3,8 @@ use crate::hulk_ast::{
 };
 use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
 use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
-    BOOLEAN_TYPE, CURRENT_FUNCTION, GET_INDEX_FUNCTION, INDEXABLE_PROTOCOL, NUMBER_TYPE,
-    OBJECT_TYPE, STRING_TYPE,
+    BOOLEAN_TYPE, CURRENT_FUNCTION, GET_INDEX_FUNCTION, INDEXABLE_PROTOCOL, INVOKE_FUNCTION,
+    NUMBER_TYPE, OBJECT_TYPE, STRING_TYPE,
 };
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
@@ -12,11 +12,11 @@ use crate::hulk_semantic_check::semantic_context::var_collector_context::{
     InferenceState, VarCollectorContext, VarCollectorContextRef,
 };
 use crate::hulk_semantic_check::semantic_visitor::create_helper::{
-    create_invoke, create_iterable, create_vector,
+    create_invoke_from_f, create_iterable, create_vector,
 };
 use crate::hulk_semantic_check::semantic_visitor::inference_helper::{
-    inference_binary_op, inference_binary_op_inner, inference_expr, inference_unary_op,
-    inference_unary_op_inner,
+    inference_binary_op, inference_binary_op_inner, inference_dec_var_expr, inference_expr,
+    inference_function_call, inference_unary_op, inference_unary_op_inner,
 };
 use crate::hulk_semantic_check::semantic_visitor::visit_helper::{visit_dec_var, visit_imp_type};
 use crate::hulk_visitor::{ExprVisitor, NodeVisitor};
@@ -24,18 +24,34 @@ use crate::hulk_visitor::{ExprVisitor, NodeVisitor};
 pub struct TypeInference<'a> {
     type_context: &'a mut TypeCollectorContext,
     current_context: VarCollectorContextRef,
+    current_type: Option<HulkTypeRef>,
+    recollect: bool,
 }
+
+pub const SYSTEM_TYPE: &str = "system";
+pub const NEW_FUNCTION: &str = "new";
 
 impl<'a> TypeInference<'a> {
     pub fn new(context: &'a mut TypeCollectorContext) -> Self {
         Self {
             type_context: context,
             current_context: VarCollectorContext::new(),
+            recollect: true,
+            current_type: None,
         }
     }
 
     pub fn visit(&mut self, program: &Vec<Node>) -> () {
-        self.current_context = self.type_context.var_context.clone();
+        self.current_context = self.type_context.main_context.clone();
+
+        for node in program.iter().filter(|n| match n {
+            Node::Expression(_) => false,
+            _ => true,
+        }) {
+            self.visit_node(node);
+        }
+
+        self.recollect = false;
 
         for node in program.iter().filter(|n| match n {
             Node::Expression(_) => false,
@@ -55,11 +71,55 @@ impl<'a> TypeInference<'a> {
 
 impl NodeVisitor<()> for TypeInference<'_> {
     fn visit_main(&mut self, expr: &Expr) -> () {
-        todo!()
+        self.visit_expr(expr);
     }
 
-    fn visit_function(&mut self, d: &DecFunc, body: &Expr, span: &Span) -> () {
-        todo!()
+    fn visit_function(&mut self, d: &DecFunc, body: &Expr, _: &Span) -> () {
+        let f = match &self.current_type {
+            Some(current_type) => HulkType::get_function(&current_type, d.name().as_str()).unwrap(),
+            None => self.type_context.get_function(d.name().as_str()).unwrap(),
+        };
+
+        if !self.recollect {
+            let context = HulkFunction::get_var_context(&f);
+            VarCollectorContext::add_child(&self.current_context, context.clone());
+            
+            let aux = self.current_context.clone();
+            self.current_context = context;
+            self.visit_expr(body);
+            self.current_context = aux;
+
+            return;
+        }
+
+        let context = HulkFunction::get_var_context(&f);
+        for (name_arg, type_arg) in HulkFunction::get_args(&f) {
+            VarCollectorContext::set_variable_with_state(
+                &context,
+                name_arg.as_ref(),
+                match type_arg {
+                    Some(type_v) => InferenceState::Equal(type_v),
+                    None => InferenceState::None,
+                },
+            );
+        }
+
+        let new_type = HulkType::new(SYSTEM_TYPE.to_string(), false);
+        if let Some(invoke) = create_invoke_from_f(self.type_context, &f) {
+            HulkType::set_protocol(&new_type, invoke);
+        }
+        HulkType::set_function_with_name(&new_type, INVOKE_FUNCTION.to_string(), f);
+
+        let context = match &self.current_type {
+            Some(current_type) => &HulkType::get_property_context(current_type),
+            None => &self.current_context,
+        };
+
+        VarCollectorContext::set_variable_with_state(
+            context,
+            d.name().as_ref(),
+            InferenceState::Equal(new_type),
+        );
     }
 
     fn visit_type(
@@ -67,12 +127,38 @@ impl NodeVisitor<()> for TypeInference<'_> {
         d: &DecType,
         properties: &Vec<(DecVar, Expr)>,
         functions: &Vec<Node>,
-        span: &Span,
+        _: &Span,
     ) -> () {
-        todo!()
+        let current_type = self.type_context.get_type(d.name()).unwrap();
+        
+        if !self.recollect {
+            let f = HulkType::get_new_function(&current_type).unwrap();
+            
+            let new_context= HulkFunction::get_var_context(&f);
+            VarCollectorContext::add_child(&self.current_context, new_context.clone());
+            
+            let aux = self.current_context.clone();
+            self.current_context = new_context;
+
+            let property_context = HulkType::get_property_context(&current_type);
+
+            for (d, expr) in properties {
+                let value = self.visit_expr(expr);
+
+                inference_dec_var_expr(self.type_context, &property_context, d, value);
+            }
+            
+            self.current_context = aux;
+        }
+
+        self.current_type = Some(current_type);
+        for f in functions {
+            self.visit_node(f);
+        }
+        self.current_type = None;
     }
 
-    fn visit_protocol(&mut self, d: &DecProtocol, functions: &Vec<DecFunc>, span: &Span) -> () {
+    fn visit_protocol(&mut self, _: &DecProtocol, functions: &Vec<DecFunc>, _: &Span) -> () {
         todo!()
     }
 
@@ -173,7 +259,25 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         args: &Vec<Expr>,
         _: &Span,
     ) -> Option<HulkTypeRef> {
-        todo!()
+        let invoke = self.visit_expr(invoke);
+        let args_type: Vec<Option<HulkTypeRef>> =
+            args.iter().map(|arg| self.visit_expr(arg)).collect();
+
+        if let Some(invoke) = invoke {
+            if let Some(f) = HulkType::get_function(&invoke, INVOKE_FUNCTION) {
+                inference_function_call(
+                    self.type_context,
+                    &self.current_context,
+                    &f,
+                    args,
+                    &args_type,
+                );
+
+                return HulkFunction::get_return_type(&f);
+            }
+        }
+
+        None
     }
 
     fn visit_vec_expr(
@@ -327,16 +431,7 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
 
         for (d, expr) in vars {
             let value = self.visit_expr(expr);
-
-            let state = match visit_dec_var(self.type_context, d) {
-                Ok((_, type_v)) => match type_v {
-                    Some(type_v) => InferenceState::Equal(type_v),
-                    _ => InferenceState::None,
-                },
-                _ => InferenceState::None,
-            };
-
-            VarCollectorContext::set_variable_with_state(&child_context, d.name().as_str(), state);
+            inference_dec_var_expr(self.type_context, &child_context, d, value);
         }
 
         let aux = self.current_context.clone();
@@ -357,8 +452,26 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         None
     }
 
-    fn visit_new_type(&mut self, args: &Vec<Expr>, whole: &Expr) -> Option<HulkTypeRef> {
-        todo!()
+    fn visit_new_type(&mut self, name: &String, args: &Vec<Expr>, _: &Span) -> Option<HulkTypeRef> {
+        let type_v = self.type_context.get_type(name);
+        let args_type: Vec<Option<HulkTypeRef>> =
+            args.iter().map(|arg| self.visit_expr(arg)).collect();
+
+        if let Some(type_v) = type_v.clone() {
+            if let Some(f) = HulkType::get_new_function(&type_v) {
+                inference_function_call(
+                    self.type_context,
+                    &self.current_context,
+                    &f,
+                    args,
+                    &args_type,
+                );
+
+                return Some(type_v);
+            }
+        }
+
+        None
     }
 
     fn visit_index(&mut self, arr: &Expr, idx: &Expr, _: &Span) -> Option<HulkTypeRef> {
@@ -408,11 +521,11 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
 
     fn visit_lambda(&mut self, args: &Vec<DecVar>, inner: &Expr) -> Option<HulkTypeRef> {
         let child = VarCollectorContext::new_child(&self.current_context);
-        let mut arg_types = vec![];
+        let mut args_name = vec![];
 
         for arg in args {
             if let Ok((name, var_type)) = visit_dec_var(self.type_context, arg) {
-                arg_types.push(var_type.clone());
+                args_name.push(name.clone());
                 VarCollectorContext::set_variable_with_state(
                     &child,
                     name.as_ref(),
@@ -429,17 +542,30 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
 
         let inner_type = self.visit_expr(inner);
 
-        self.current_context = aux;
+        let args = args_name
+            .iter()
+            .map(|arg| {
+                let type_v = VarCollectorContext::get_variable(&self.current_context, arg.as_str())
+                    .unwrap()
+                    .get_type();
+                (arg.clone(), type_v)
+            })
+            .collect();
 
-        if arg_types.iter().any(|t| t.is_none()) || inner_type.is_none() {
-            return None;
+        let f = HulkFunction::new(INVOKE_FUNCTION.to_string(), args, inner_type.clone());
+        if let Some(inner_type) = inner_type {
+            HulkFunction::set_return_type(&f, inner_type);
         }
+        HulkFunction::set_var_context(&f, self.current_context.clone());
 
-        Some(create_invoke(
-            self.type_context,
-            arg_types.iter().map(|t| t.clone().unwrap()).collect(),
-            inner_type.unwrap(),
-        ))
+        let new_type = HulkType::new(SYSTEM_TYPE.to_string(), false);
+        if let Some(invoke) = create_invoke_from_f(self.type_context, &f) {
+            HulkType::set_protocol(&new_type, invoke);
+        }
+        HulkType::set_function(&new_type, f);
+
+        self.current_context = aux;
+        Some(new_type)
     }
 
     fn visit_error(&mut self) -> Option<HulkTypeRef> {

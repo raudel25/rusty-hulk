@@ -1,6 +1,9 @@
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
-use std::{cell::RefCell, rc::Rc};
+use crate::hulk_semantic_check::semantic_context::var_collector_context::{
+    VarCollectorContext, VarCollectorContextRef,
+};
 use std::collections::HashMap;
+use std::{cell::RefCell, rc::Rc};
 
 pub type HulkFunctionRef = Rc<RefCell<HulkFunction>>;
 
@@ -9,6 +12,7 @@ pub struct HulkFunction {
     name: String,
     args: HashMap<String, Option<HulkTypeRef>>,
     return_type: Option<HulkTypeRef>,
+    var_context: VarCollectorContextRef,
 }
 
 impl PartialEq for HulkFunction {
@@ -27,11 +31,20 @@ impl HulkFunction {
     ) -> HulkFunctionRef {
         Rc::new(RefCell::new(Self {
             name,
-            args:args.into_iter().map(|(name, t)| (name, t)).collect(),
+            args: args.into_iter().map(|(name, t)| (name, t)).collect(),
             return_type,
+            var_context: VarCollectorContext::new(),
         }))
     }
 
+    pub fn get_var_context(func_ref: &HulkFunctionRef) -> VarCollectorContextRef {
+        func_ref.borrow().var_context.clone()
+    }
+    
+    pub fn set_var_context(func_ref: &HulkFunctionRef, var_context: VarCollectorContextRef) {
+        func_ref.borrow_mut().var_context = var_context;
+    }
+    
     pub fn get_name(func_ref: &HulkFunctionRef) -> String {
         func_ref.borrow().name.clone()
     }
@@ -52,14 +65,19 @@ impl HulkFunction {
         func_ref.borrow().args.get(name).cloned()
     }
 
-    pub fn set_type_arg(func_ref: &HulkFunctionRef,  name: String,type_ref: HulkTypeRef) {
+    pub fn set_type_arg(func_ref: &HulkFunctionRef, name: String, type_ref: HulkTypeRef) {
         func_ref.borrow_mut().args.insert(name, Some(type_ref));
     }
-    
+
     pub fn get_args(func_ref: &HulkFunctionRef) -> Vec<(String, Option<HulkTypeRef>)> {
-        func_ref.borrow().args.iter().map(|(name, t)| (name.clone(), t.clone())).collect()
+        func_ref
+            .borrow()
+            .args
+            .iter()
+            .map(|(name, t)| (name.clone(), t.clone()))
+            .collect()
     }
-    
+
     pub fn can_evaluate(func_ref: &HulkFunctionRef, exprs: Vec<HulkTypeRef>) -> bool {
         let func_borrowed = func_ref.borrow();
 

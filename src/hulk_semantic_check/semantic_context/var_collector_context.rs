@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 pub type VarCollectorContextRef = Rc<RefCell<VarCollectorContext>>;
 
+#[derive(Debug)]
 pub struct VarCollectorContext {
     parent: Option<VarCollectorContextRef>,
     children: Vec<VarCollectorContextRef>,
@@ -36,6 +37,14 @@ impl VarCollectorContext {
 
     pub fn get_children(context_ref: &VarCollectorContextRef) -> Vec<VarCollectorContextRef> {
         context_ref.borrow().children.clone()
+    }
+    
+    pub fn add_child(
+        context_ref: &VarCollectorContextRef,
+        child: VarCollectorContextRef,
+    ) {
+        context_ref.borrow_mut().children.push(child.clone());
+        child.borrow_mut().parent = Some(context_ref.clone());
     }
 
     pub fn get_variable(
@@ -90,6 +99,7 @@ impl VarCollectorContext {
     }
 }
 
+#[derive(Debug)]
 pub enum InferenceState {
     Equal(HulkTypeRef),
     Parent(HulkTypeRef),
