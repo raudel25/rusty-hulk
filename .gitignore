@@ -1,3 +1,6 @@
 /target
 
 main.hulk
+
+# macOS
+.DS_Store
