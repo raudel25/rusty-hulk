@@ -5,6 +5,11 @@ edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
+# The command is `hulk`; the library keeps the name of the package.
+[[bin]]
+name = "hulk"
+path = "src/main.rs"
+
 [dependencies]
 lalrpop = "0.22.1"
 lalrpop-util = "0.22.1"

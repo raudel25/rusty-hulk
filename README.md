@@ -51,7 +51,7 @@ cargo build
 cargo test               # skips the MIPS backend if spim is not installed
 ```
 
-Install the `rusty-hulk` binary, or use `cargo run --` in its place:
+Install the `hulk` command, or use `cargo run --` in its place:
 
 ```sh
 cargo install --path .
@@ -60,13 +60,13 @@ cargo install --path .
 ## Usage
 
 ```sh
-rusty-hulk compile program.hulk                        # check a program
-rusty-hulk run program.hulk                            # run it (CIL)
-rusty-hulk run --backend interpreter program.hulk      # with the interpreter
-rusty-hulk run --backend mips program.hulk             # compiled to MIPS, with SPIM
-rusty-hulk cil program.hulk                            # print its CIL
-rusty-hulk mips program.hulk > program.s               # print its MIPS assembly
-rusty-hulk --help run                                  # help of a command
+hulk compile program.hulk                        # check a program
+hulk run program.hulk                            # run it (CIL)
+hulk run --backend interpreter program.hulk      # with the interpreter
+hulk run --backend mips program.hulk             # compiled to MIPS, with SPIM
+hulk cil program.hulk                            # print its CIL
+hulk mips program.hulk > program.s               # print its MIPS assembly
+hulk --help run                                  # help of a command
 ```
 
 ## Example
@@ -109,11 +109,11 @@ true
 Errors are reported with their position:
 
 ```
-$ rusty-hulk run broken.hulk
+$ hulk run broken.hulk
 Runtime error at line 1, column 28: Index 5 out of range for vector of size 3
 ```
 
-And `rusty-hulk cil` shows what the program is compiled to:
+And `hulk cil` shows what the program is compiled to:
 
 ```
 function Dog.speak {

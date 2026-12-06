@@ -7,6 +7,7 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The command is `hulk` (`cargo install --path .` installs it).
 - Numbers are printed with up to 15 significant digits, like `%.15g`
   (`0.1 + 0.2` is `0.3`), and `sin`, `cos`, `exp`, `log`, `^` and `%` use the
   same algorithm in every backend, so all of them print the same.
