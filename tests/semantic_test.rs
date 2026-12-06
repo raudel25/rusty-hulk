@@ -539,3 +539,65 @@ fn predefined_types_cannot_be_instantiated() {
     single_error("new Number();", "Type Number cannot be instantiated");
     assert!(semantic_errors("new Object();").is_empty());
 }
+
+#[test]
+fn let_value_must_match_annotation() {
+    single_error(
+        "let x: Number = \"a\" in x;",
+        "Variable x is declared as Number but its value is String",
+    );
+    assert!(semantic_errors("let x: Object = 1 in x;").is_empty());
+}
+
+#[test]
+fn let_variables_see_the_previous_ones() {
+    assert_eq!(main_type("let a = 1, b = a + 1 in b;"), Some("Number".to_string()));
+    assert_eq!(
+        main_type("let x = 1 in let x = x @ \"!\" in x;"),
+        Some("String".to_string())
+    );
+}
+
+#[test]
+fn property_value_must_match_annotation() {
+    single_error(
+        "type A { x: Number = \"a\"; } 1;",
+        "Property x is declared as Number but its value is String",
+    );
+}
+
+#[test]
+fn return_must_match_annotation() {
+    single_error(
+        "function f(): Number => \"a\"; 1;",
+        "Function f is declared to return Number but returns String",
+    );
+    single_error(
+        "type A { m(): Number => \"a\"; } 1;",
+        "Method m is declared to return Number but returns String",
+    );
+}
+
+#[test]
+fn subtype_return_is_accepted() {
+    let code = "
+    type Animal { }
+    type Dog inherits Animal { }
+    function f(): Animal => new Dog();
+    1;
+    ";
+
+    assert!(semantic_errors(code).is_empty());
+}
+
+#[test]
+fn loop_variable_must_match_annotation() {
+    single_error(
+        "for (i: String in range(0, 3)) i;",
+        "Variable i is declared as String but its value is Number",
+    );
+    single_error(
+        "[x || x: String in range(0, 3)];",
+        "Variable x is declared as String but its value is Number",
+    );
+}

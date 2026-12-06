@@ -195,6 +195,38 @@ impl<'a> TypeInference<'a> {
         }
     }
 
+    /// Reports a value that is not a subtype of the annotated type of the
+    /// variable or property it is assigned to.
+    fn check_annotation(
+        &mut self,
+        kind: &str,
+        d: &DecVar,
+        value: &Option<HulkTypeRef>,
+        span: Span,
+    ) {
+        if self.pass != Pass::Check {
+            return;
+        }
+
+        let (Ok((name, Some(declared))), Some(value)) = (visit_dec_var(self.type_context, d), value)
+        else {
+            return;
+        };
+
+        if !HulkType::is_subtype_of(value, &declared) {
+            self.report(SemanticError::new(
+                format!(
+                    "{} {} is declared as {} but its value is {}",
+                    kind,
+                    name,
+                    HulkType::get_name(&declared),
+                    HulkType::get_name(value)
+                ),
+                span,
+            ));
+        }
+    }
+
     /// Reports a call with the wrong number of arguments or with an argument
     /// that is not a subtype of the type its parameter accepts.
     fn check_call(
@@ -309,6 +341,28 @@ impl NodeVisitor<()> for TypeInference<'_> {
             let body_type = self.visit_expr(body);
             self.current_context = aux;
 
+            if let (DecFunc::WithType { .. }, Some(body_type), Some(declared)) =
+                (d, &body_type, HulkFunction::get_return_type(&f))
+            {
+                if !HulkType::is_subtype_of(body_type, &declared) {
+                    let kind = match self.current_type {
+                        Some(_) => "Method",
+                        None => "Function",
+                    };
+
+                    self.report(SemanticError::new(
+                        format!(
+                            "{} {} is declared to return {} but returns {}",
+                            kind,
+                            d.name(),
+                            HulkType::get_name(&declared),
+                            HulkType::get_name(body_type)
+                        ),
+                        body.span(),
+                    ));
+                }
+            }
+
             if let (DecFunc::NoType { .. }, Some(body_type)) = (d, body_type) {
                 let return_type = match HulkFunction::get_return_type(&f) {
                     Some(current) => self.minimum_subtype_or_object(&current, &body_type),
@@ -399,10 +453,11 @@ impl NodeVisitor<()> for TypeInference<'_> {
                 let value = self.visit_expr(expr);
 
                 if let Err(error) =
-                    inference_dec_var_expr(self.type_context, &property_context, d, value)
+                    inference_dec_var_expr(self.type_context, &property_context, d, value.clone())
                 {
                     self.report(error);
                 }
+                self.check_annotation("Property", d, &value, expr.span());
             }
             
             self.current_context = aux;
@@ -674,27 +729,22 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
 
         let iterable_type = self.visit_expr(iterable);
 
+        let element_type = iterable_type
+            .and_then(|t| HulkType::get_function(&t, CURRENT_FUNCTION))
+            .and_then(|current_f| HulkFunction::get_return_type(&current_f));
+
         let state = match visit_dec_var(self.type_context, d) {
-            Ok((_, type_v)) => match type_v {
-                Some(type_v) => InferenceState::Equal(type_v),
-                None => match iterable_type {
-                    Some(iterable_type) => {
-                        match HulkType::get_function(&iterable_type, CURRENT_FUNCTION) {
-                            Some(current_f) => match HulkFunction::get_return_type(&current_f) {
-                                Some(return_type) => InferenceState::Parent(return_type),
-                                _ => InferenceState::None,
-                            },
-                            _ => InferenceState::None,
-                        }
-                    }
-                    _ => InferenceState::None,
-                },
+            Ok((_, Some(type_v))) => InferenceState::Equal(type_v),
+            Ok((_, None)) => match &element_type {
+                Some(element_type) => InferenceState::Parent(element_type.clone()),
+                None => InferenceState::None,
             },
             Err(error) => {
                 self.report(error);
                 InferenceState::None
             }
         };
+        self.check_annotation("Variable", d, &element_type, iterable.span());
 
         let inference_state = InferenceState::Child(create_iterable(
             self.type_context,
@@ -747,19 +797,24 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         body: &Expr,
         _: &Span,
     ) -> Option<HulkTypeRef> {
-        let child_context = VarCollectorContext::new_child(&self.current_context);
+        let aux = self.current_context.clone();
 
+        // let a = 1, b = a in ... is let a = 1 in let b = a in ...: each value
+        // sees the variables declared before it.
         for (d, expr) in vars {
             let value = self.visit_expr(expr);
+            let child_context = VarCollectorContext::new_child(&self.current_context);
 
-            if let Err(error) = inference_dec_var_expr(self.type_context, &child_context, d, value)
+            if let Err(error) =
+                inference_dec_var_expr(self.type_context, &child_context, d, value.clone())
             {
                 self.report(error);
             }
+            self.check_annotation("Variable", d, &value, expr.span());
+
+            self.current_context = child_context;
         }
 
-        let aux = self.current_context.clone();
-        self.current_context = child_context;
         let body_type = self.visit_expr(body);
         self.current_context = aux;
 
