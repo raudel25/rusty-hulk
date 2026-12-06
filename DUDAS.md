@@ -25,14 +25,19 @@ especificación), **contradice** (hay que cambiar el compilador), **parcial** o
 | — | `self` oculto por una variable se comporta como una variable normal |
 | — | Los operandos sin tipo de `@`/`@@` se infieren como `String` (L769), para que el ejemplo de `base` de la especificación (L545–561) compile |
 
+## Decisiones nuestras sobre lo que la especificación no cubre
+
+- **Funciones como valores** (extensión de functores): si dos funciones no
+  tienen ancestro común y comparten un único protocolo de firma, el `if` entre
+  ellas tiene ese protocolo y no `Object`, para que el resultado se pueda
+  llamar.
+
 ## Pendiente de decidir
 
 - **Protocolo `Indexable`**: no está en la especificación; respalda `v[i]` y
   `v[i] := x`. (`Comparable` se eliminó.)
 - **`Object` mantiene `toString`, `hash` y `equals`** aunque la especificación
   diga que no tiene miembros públicos (decisión nuestra).
-- **Funciones como valores**: el caso especial que elige el protocolo común de
-  dos funciones (duda 12) pertenece a las extensiones de lambdas y functores.
 
 ## Funciones y constantes predefinidas
 
