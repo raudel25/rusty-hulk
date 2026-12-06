@@ -52,30 +52,8 @@ impl HulkFunction {
         func_ref.borrow().return_type.clone()
     }
 
-    pub fn has_return_type(func_ref: &HulkFunctionRef) -> bool {
-        func_ref.borrow().return_type.is_some()
-    }
-
     pub fn set_return_type(func_ref: &HulkFunctionRef, return_type: HulkTypeRef) {
         func_ref.borrow_mut().return_type = Some(return_type);
-    }
-
-    pub fn get_type_arg(func_ref: &HulkFunctionRef, name: &str) -> Option<Option<HulkTypeRef>> {
-        func_ref
-            .borrow()
-            .args
-            .iter()
-            .find(|(arg_name, _)| arg_name == name)
-            .map(|(_, t)| t.clone())
-    }
-
-    pub fn set_type_arg(func_ref: &HulkFunctionRef, name: String, type_ref: HulkTypeRef) {
-        let mut func_borrowed = func_ref.borrow_mut();
-
-        match func_borrowed.args.iter_mut().find(|(arg_name, _)| *arg_name == name) {
-            Some((_, t)) => *t = Some(type_ref),
-            None => func_borrowed.args.push((name, Some(type_ref))),
-        }
     }
 
     pub fn get_args(func_ref: &HulkFunctionRef) -> Vec<(String, Option<HulkTypeRef>)> {

@@ -35,10 +35,6 @@ impl VarCollectorContext {
         child
     }
 
-    pub fn get_children(context_ref: &VarCollectorContextRef) -> Vec<VarCollectorContextRef> {
-        context_ref.borrow().children.clone()
-    }
-    
     pub fn add_child(
         context_ref: &VarCollectorContextRef,
         child: VarCollectorContextRef,
@@ -68,10 +64,6 @@ impl VarCollectorContext {
         None
     }
 
-    pub fn has_variable(context_ref: &VarCollectorContextRef, name: &str) -> bool {
-        Self::get_variable(context_ref, name).is_some()
-    }
-
     pub fn get_variables(context_ref: &VarCollectorContextRef) -> Vec<(String, InferenceState)> {
         context_ref
             .borrow()
@@ -79,13 +71,6 @@ impl VarCollectorContext {
             .iter()
             .map(|(name, var)| (name.clone(), var.clone()))
             .collect()
-    }
-
-    pub fn set_variable(context_ref: &VarCollectorContextRef, name: &str) {
-        context_ref
-            .borrow_mut()
-            .variables
-            .insert(name.to_string(), InferenceState::None);
     }
 
     /// Declares a variable in this scope, replacing any previous state.
@@ -211,13 +196,6 @@ impl InferenceState {
             | InferenceState::Child(type_ref)
             | InferenceState::Between(type_ref, _) => Some(type_ref.clone()),
             InferenceState::Parent(_) | InferenceState::None => None,
-        }
-    }
-
-    pub fn has_type(&self) -> bool {
-        match self {
-            InferenceState::None => false,
-            _ => true,
         }
     }
 

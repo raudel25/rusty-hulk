@@ -77,14 +77,6 @@ impl TypeCollectorContext {
         self.types.get(name).cloned()
     }
 
-    pub fn has_hulk_type(&self, name: &str) -> bool {
-        self.get_hulk_type(name).is_some()
-    }
-
-    pub fn get_hulk_types(&self) -> Vec<HulkTypeRef> {
-        self.types.values().cloned().collect()
-    }
-
     pub fn get_function(&self, name: &str) -> Option<HulkFunctionRef> {
         self.functions.get(name).cloned()
     }
