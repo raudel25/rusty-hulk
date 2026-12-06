@@ -3,8 +3,7 @@ use crate::hulk_ast::{
 };
 use crate::hulk_semantic_check::semantic_context::hulk_function::{HulkFunction, HulkFunctionRef};
 use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
-    BOOLEAN_TYPE, BUILTIN_FUNCTIONS, CURRENT_FUNCTION, GET_INDEX_FUNCTION, INDEXABLE_PROTOCOL, INVOKE_FUNCTION,
-    ITERABLE_PROTOCOL, NUMBER_TYPE, OBJECT_TYPE, STRING_TYPE,
+    BOOLEAN_TYPE, BUILTIN_FUNCTIONS, CURRENT_FUNCTION, GET_INDEX_FUNCTION, INDEXABLE_PROTOCOL, INVOKE_FUNCTION, ITERABLE_PROTOCOL, ITER_FUNCTION, NUMBER_TYPE, OBJECT_TYPE, STRING_TYPE,
 };
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
@@ -1271,9 +1270,19 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
 
         let iterable_type = self.visit_expr(iterable);
 
-        if let Some(t) = &iterable_type {
-            let iterable_protocol = self.type_context.get_hulk_type(ITERABLE_PROTOCOL).unwrap();
+        // An enumerable is iterated through the iterable its iter() returns
+        // (L990).
+        let iterable_protocol = self.type_context.get_hulk_type(ITERABLE_PROTOCOL).unwrap();
+        let enumerated = iterable_type
+            .as_ref()
+            .filter(|t| !HulkType::is_subtype_of(t, &iterable_protocol))
+            .and_then(|t| HulkType::get_function(t, ITER_FUNCTION))
+            .and_then(|iter_f| HulkFunction::get_return_type(&iter_f))
+            .filter(|t| HulkType::is_subtype_of(t, &iterable_protocol));
+        let is_enumerable = enumerated.is_some();
+        let iterable_type = enumerated.or(iterable_type);
 
+        if let Some(t) = &iterable_type {
             if self.pass == Pass::Check && !HulkType::is_subtype_of(t, &iterable_protocol) {
                 self.report(SemanticError::new(
                     format!("Expression of type {} is not iterable", HulkType::get_name(t)),
@@ -1299,19 +1308,22 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         };
         self.check_annotation("Variable", d, &element_type, iterable.span());
 
-        let inference_state = InferenceState::Child(create_iterable(
-            self.type_context,
-            match state.get_type() {
-                Some(type_v) => type_v,
-                None => self.type_context.get_hulk_type(OBJECT_TYPE).unwrap(),
-            },
-        ));
-        inference_expr(
-            self.type_context,
-            &self.current_context,
-            iterable,
-            inference_state,
-        );
+        // An untyped iterable is inferred as an iterable of the variable.
+        if !is_enumerable {
+            let inference_state = InferenceState::Child(create_iterable(
+                self.type_context,
+                match state.get_type() {
+                    Some(type_v) => type_v,
+                    None => self.type_context.get_hulk_type(OBJECT_TYPE).unwrap(),
+                },
+            ));
+            inference_expr(
+                self.type_context,
+                &self.current_context,
+                iterable,
+                inference_state,
+            );
+        }
 
         VarCollectorContext::set_variable_with_state(&child, d.name().as_str(), state);
 

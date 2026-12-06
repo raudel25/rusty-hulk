@@ -17,6 +17,7 @@ pub const BOOLEAN_TYPE: &str = "Boolean";
 pub const RANGE_TYPE: &str = "Range";
 
 pub const ITERABLE_PROTOCOL: &str = "Iterable";
+pub const ENUMERABLE_PROTOCOL: &str = "Enumerable";
 pub const INDEXABLE_PROTOCOL: &str = "Indexable";
 
 pub const TO_STRING_FUNCTION: &str = "toString";
@@ -24,6 +25,7 @@ pub const HASH_FUNCTION: &str = "hash";
 pub const EQUALS_FUNCTION: &str = "equals";
 
 pub const NEXT_FUNCTION: &str = "next";
+pub const ITER_FUNCTION: &str = "iter";
 pub const SIZE_FUNCTION: &str = "size";
 pub const CURRENT_FUNCTION: &str = "current";
 
@@ -63,6 +65,8 @@ pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
     let boolean = HulkType::new_with_father(BOOLEAN_TYPE.to_string(), object.clone(), false);
 
     let iterable = HulkType::new(ITERABLE_PROTOCOL.to_string(), true);
+    // protocol Enumerable { iter(): Iterable; } (L990)
+    let enumerable = HulkType::new(ENUMERABLE_PROTOCOL.to_string(), true);
     let indexable = HulkType::new(INDEXABLE_PROTOCOL.to_string(), true);
 
     let to_string = HulkFunction::new(TO_STRING_FUNCTION.to_string(), vec![], Some(string.clone()));
@@ -97,6 +101,11 @@ pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
     context.set_type(boolean);
 
     context.set_protocol(iterable.clone());
+    context.set_protocol(enumerable.clone());
+    HulkType::set_function(
+        &enumerable,
+        HulkFunction::new(ITER_FUNCTION.to_string(), vec![], Some(iterable.clone())),
+    );
     context.set_protocol(indexable.clone());
 
     HulkType::set_function(&object, to_string);

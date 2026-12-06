@@ -1,0 +1,33 @@
+// An enumerable gives a new iterable every time it is iterated (L990).
+type Countdown(n: Number) {
+    n = n;
+    next(): Boolean => (self.n := self.n - 1) >= 0;
+    current(): Number => self.n;
+}
+
+type Bag(size: Number) {
+    size = size;
+    iter(): Countdown => new Countdown(self.size);
+}
+
+// A protocol for enumerables of numbers.
+protocol Numbers { iter(): Number*; }
+
+function total(numbers: Numbers): Number {
+    let sum = 0 in {
+        for (x in numbers) sum := sum + x;
+        sum;
+    };
+}
+
+let bag = new Bag(3) in {
+    // Twice over the same collection.
+    for (x in bag) print(x);
+    for (x in bag) print(x * 10);
+    // Nested.
+    for (x in bag) for (y in new Bag(2)) print(x @ "," @ y);
+    // Generators, and an enumerable used through a protocol.
+    print([x ^ 2 | x in bag]);
+    print(total(bag));
+    print(bag is Enumerable);
+};

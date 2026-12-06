@@ -10,7 +10,7 @@ use crate::hulk_cil::ir::{
     CELL_VALUE, ENTRY, INIT,
 };
 use crate::hulk_semantic_check::builtins::{
-    BUILTIN_FUNCTIONS, COS_FUNCTION, CURRENT_FUNCTION, EQUALS_FUNCTION, EXP_FUNCTION,
+    ITERABLE_PROTOCOL, ITER_FUNCTION, BUILTIN_FUNCTIONS, COS_FUNCTION, CURRENT_FUNCTION, EQUALS_FUNCTION, EXP_FUNCTION,
     E_CONSTANT, HASH_FUNCTION, INVOKE_FUNCTION, LOG_FUNCTION, NEXT_FUNCTION, OBJECT_TYPE,
     PI_CONSTANT, PRINT_FUNCTION, RAND_FUNCTION, RANGE_FUNCTION, RANGE_TYPE, SELF_VARIABLE,
     SIN_FUNCTION, SQRT_FUNCTION, TO_STRING_FUNCTION,
@@ -734,8 +734,21 @@ impl<'c, 'a> Lowerer<'c, 'a> {
         span: &Span,
         body: impl FnOnce(&mut Self, &mut FnBuilder),
     ) {
-        let iterable_type = self.static_type(iterable);
-        let value = self.expr(b, iterable);
+        let mut iterable_type = self.static_type(iterable);
+        let mut value = self.expr(b, iterable);
+
+        // An enumerable is iterated through the iterable its iter() returns
+        // (L990).
+        if !iterable_type.ends_with("[]") && !self.checked.conforms(&iterable_type, ITERABLE_PROTOCOL) {
+            let returned = self
+                .checked
+                .layout(&iterable_type)
+                .and_then(|layout| layout.methods.iter().find(|m| m.name == ITER_FUNCTION))
+                .map(|m| m.signature.return_type.clone())
+                .unwrap_or_else(|| ITERABLE_PROTOCOL.to_string());
+            value = self.emit_vcall(b, &iterable_type, ITER_FUNCTION, value, vec![], span);
+            iterable_type = returned;
+        }
 
         let is_vector = b.temp();
         if iterable_type.ends_with("[]") {

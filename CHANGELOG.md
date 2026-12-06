@@ -32,6 +32,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The `Enumerable` protocol (`iter(): Iterable`): `for` and generators over an
+  enumerable iterate the iterable its `iter()` returns.
 - `size()` on strings: the number of characters.
 - Continuous integration with GitHub Actions, running every test with SPIM.
 - Optimizer on the CIL, used by the CIL and MIPS backends: copy propagation,

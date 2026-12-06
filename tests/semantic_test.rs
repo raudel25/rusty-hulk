@@ -1480,3 +1480,40 @@ fn strings_have_size() {
 fn only_strings_and_vectors_have_size() {
     single_error("let b = true in b.size();", "Type Boolean has no method size");
 }
+
+const BAG: &str = "
+    type Countdown(n: Number) {
+        n = n;
+        next(): Boolean => (self.n := self.n - 1) >= 0;
+        current(): Number => self.n;
+    }
+    type Bag(size: Number) {
+        size = size;
+        iter(): Countdown => new Countdown(self.size);
+    }
+";
+
+#[test]
+fn for_over_an_enumerable() {
+    // The element is the current() of the iterable that iter() returns.
+    let code = format!("{} for (x in new Bag(3)) x + 1;", BAG);
+    assert_eq!(main_type(&code), Some("Number".to_string()));
+
+    let code = format!("{} [x | x in new Bag(3)];", BAG);
+    assert_eq!(main_type(&code), Some("Number[]".to_string()));
+}
+
+#[test]
+fn enumerables_conform_to_enumerable() {
+    let code = format!("{} let e: Enumerable = new Bag(3) in e;", BAG);
+
+    assert!(semantic_errors(&code).is_empty());
+}
+
+#[test]
+fn iterating_something_that_is_not_enumerable() {
+    single_error(
+        "type Box { iter(): Number => 1; } for (x in new Box()) x;",
+        "Expression of type Box is not iterable",
+    );
+}

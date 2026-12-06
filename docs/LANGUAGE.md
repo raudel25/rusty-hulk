@@ -186,6 +186,28 @@ protocol Iterable {
 `T*` is the protocol of iterables whose `current()` returns `T`. Any type with
 `next()` and `current()` can be used in a `for`.
 
+A collection that can be iterated many times implements `Enumerable`, whose
+`iter()` gives a new iterable for every iteration (L990):
+
+```hulk
+protocol Enumerable {
+    iter(): Iterable;
+}
+
+type Bag(size: Number) {
+    size = size;
+    iter(): Countdown => new Countdown(self.size);
+}
+
+for (x in new Bag(3)) print(x);   // let it = bag.iter() in while (it.next()) ...
+```
+
+A `for` or a generator over a value that is not iterable but has an `iter()`
+returning an iterable goes through it, and its elements are the `current()` of
+that iterable. **Decision:** whether to call `iter()` is decided by the static
+type, so a value typed as `Enumerable` is enumerated even if it is iterable
+too.
+
 `T[]` is the type of vectors of `T`. Vectors implement `T*`, have
 `size(): Number`, and support indexing `v[i]` (the index is a `Number`).
 
@@ -536,8 +558,6 @@ Runtime errors are reported with their position and stop the program:
 - **Code generation:** programs are only interpreted. The specification
   proposes BANNER, a 3-address code, as an optional intermediate
   representation (L31).
-- **`Enumerable`:** the protocol with `iter()` and `for` over enumerables
-  (L990).
 - **Macros:** `def`, symbolic arguments, placeholders and `match` (L1224).
 - Identifiers starting with `_` are accepted, although the specification
   requires a letter (L327).

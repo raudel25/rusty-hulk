@@ -7,7 +7,7 @@ use crate::hulk_backend::{format_number, imp_type_name, math, unescape};
 use crate::hulk_interpreter::value::{Function, FunctionValue, Instance, Value, Vector};
 use crate::hulk_semantic_check::CheckedProgram;
 use crate::hulk_semantic_check::builtins::{
-    BASE_FUNCTION, CURRENT_FUNCTION, EQUALS_FUNCTION, E_CONSTANT, GET_INDEX_FUNCTION, HASH_FUNCTION,
+    ITERABLE_PROTOCOL, ITER_FUNCTION, BASE_FUNCTION, CURRENT_FUNCTION, EQUALS_FUNCTION, E_CONSTANT, GET_INDEX_FUNCTION, HASH_FUNCTION,
     INVOKE_FUNCTION, NEXT_FUNCTION, OBJECT_TYPE, PI_CONSTANT, SELF_VARIABLE, SIZE_FUNCTION,
     TO_STRING_FUNCTION,
 };
@@ -726,7 +726,13 @@ impl<'a, 't> Evaluator<'a, 't> {
         span: &Span,
         mut body: impl FnMut(&mut Self) -> Result<(), RuntimeError>,
     ) -> Result<(), RuntimeError> {
-        let iterable = self.eval(iterable)?;
+        let static_type = self.static_type(iterable);
+        let mut iterable = self.eval(iterable)?;
+        // An enumerable is iterated through its iter() (L990). It is decided
+        // by the static type, like the other backends do.
+        if !static_type.ends_with("[]") && !self.checked.conforms(&static_type, ITERABLE_PROTOCOL) {
+            iterable = self.call_method(iterable, ITER_FUNCTION, vec![], span)?;
+        }
         let name = dec_var_name(d);
         let outer = self.scope.clone();
 
