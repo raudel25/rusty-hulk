@@ -1,4 +1,4 @@
-use crate::hulk_ast::{Node, Span};
+use crate::hulk_ast::{DecProtocol, Node, Span};
 use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
 use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
     hulk_pre_defined_functions, hulk_pre_defined_types,
@@ -93,6 +93,11 @@ fn collect_functions(
         ))
     }
 
+    // Walking ancestors needs a hierarchy without cycles.
+    if errors.is_empty() {
+        errors.extend(check_protocol_variance(context, program));
+    }
+
     if errors.is_empty() {
         inherit_constructor_args(context, &inherits_constructor);
         context.collect_protocols_in_types();
@@ -100,6 +105,72 @@ fn collect_functions(
     } else {
         Err(errors)
     }
+}
+
+/// A protocol that extends another can redefine its methods if the arguments
+/// are the same type or higher (contravariant) and the return the same type or
+/// lower (covariant), so every type that conforms to it conforms to its parent.
+fn check_protocol_variance(context: &TypeCollectorContext, program: &Vec<Node>) -> Vec<SemanticError> {
+    let mut errors = vec![];
+
+    for node in program {
+        let Node::Protocol {
+            d: DecProtocol::WithExtends {
+                name, extends_name, ..
+            },
+            functions,
+            ..
+        } = node
+        else {
+            continue;
+        };
+        let (Some(protocol), Some(parent)) =
+            (context.get_protocol(name), context.get_protocol(extends_name))
+        else {
+            continue;
+        };
+
+        for d in functions {
+            let own = HulkType::get_own_functions(&protocol)
+                .into_iter()
+                .find(|f| HulkFunction::get_name(f) == d.name());
+            let inherited = HulkType::get_function(&parent, d.name().as_str());
+            let (Some(own), Some(inherited)) = (own, inherited) else {
+                continue;
+            };
+
+            let own_args = HulkFunction::get_args(&own);
+            let inherited_args = HulkFunction::get_args(&inherited);
+
+            let args_ok = own_args.len() == inherited_args.len()
+                && own_args.iter().zip(&inherited_args).all(|((_, own), (_, inherited))| {
+                    match (own, inherited) {
+                        (Some(own), Some(inherited)) => HulkType::is_subtype_of(inherited, own),
+                        _ => true,
+                    }
+                });
+            let return_ok = match (
+                HulkFunction::get_return_type(&own),
+                HulkFunction::get_return_type(&inherited),
+            ) {
+                (Some(own), Some(inherited)) => HulkType::is_subtype_of(&own, &inherited),
+                _ => true,
+            };
+
+            if !args_ok || !return_ok {
+                errors.push(SemanticError::new(
+                    format!(
+                        "Method {} of protocol {} must keep the variance of the method it redefines: arguments of the same type or higher and a return of the same type or lower",
+                        d.name(),
+                        name
+                    ),
+                    d.span().clone(),
+                ));
+            }
+        }
+    }
+
+    errors
 }
 
 fn inference_type(

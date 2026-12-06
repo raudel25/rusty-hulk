@@ -161,6 +161,11 @@ structurally, without declaring it: it must have every method, with arguments
 that are supertypes (contravariant) and returns that are subtypes (covariant) of
 the protocol's (L899).
 
+A protocol that extends another adds methods, and can redefine inherited ones
+under the same variance rule (L869, L901): the same number of arguments, of the
+same type or higher, and a return of the same type or lower. That way every
+type that conforms to it conforms to its parent.
+
 ## Iterables and vectors
 
 ```hulk
@@ -288,8 +293,8 @@ The compiler reports, with their position:
 - missing methods and properties, private properties used from outside their
   type, methods used without calling them;
 - protocols that are instantiated or have untyped methods, inheriting from
-  `Number`, `String` or `Boolean`, overrides with another signature, `base`
-  without an inherited implementation;
+  `Number`, `String` or `Boolean`, overrides with another signature, protocol
+  extensions that break variance, `base` without an inherited implementation;
 - symbols whose type cannot be inferred (only when there are no other errors,
   since they are usually a consequence of them).
 
@@ -301,8 +306,6 @@ The compiler reports, with their position:
 - **Functors (partially):** passing a function or lambda where a protocol with
   `invoke` declared by the program is expected (L1138), and inferring the
   arguments of a lambda from that protocol.
-- **Protocol extension variance:** a protocol that redefines an inherited method
-  is not checked against the variance rules (L869).
 - **`Enumerable`:** the protocol with `iter()` and `for` over enumerables
   (L990).
 - **Macros:** `def`, symbolic arguments, placeholders and `match` (L1224).

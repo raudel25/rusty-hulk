@@ -1015,3 +1015,43 @@ fn returned_arguments_take_the_declared_type() {
     );
     assert!(semantic_errors("function f(x): Number => x; f(1);").is_empty());
 }
+
+const PROTOCOL_BASE: &str = "
+    type Animal { }
+    type Dog inherits Animal { }
+    protocol Feeder { feed(x: Dog): Animal; }
+";
+
+fn variance_error(protocol: &str) -> String {
+    format!(
+        "Method feed of protocol {} must keep the variance of the method it redefines: arguments of the same type or higher and a return of the same type or lower",
+        protocol
+    )
+}
+
+#[test]
+fn protocol_extension_respecting_variance() {
+    for extension in [
+        "protocol Same extends Feeder { feed(x: Dog): Animal; }",
+        "protocol Wider extends Feeder { feed(x: Animal): Dog; }",
+        "protocol More extends Feeder { other(): Number; }",
+    ] {
+        let code = format!("{} {} 1;", PROTOCOL_BASE, extension);
+        assert!(semantic_errors(&code).is_empty(), "{}", extension);
+    }
+}
+
+#[test]
+fn protocol_extension_breaking_variance() {
+    for (name, extension) in [
+        // The return is wider than Animal.
+        ("WiderReturn", "protocol WiderReturn extends Feeder { feed(x: Object): Object; }"),
+        // The argument is narrower than Animal; the parent is declared later.
+        ("NarrowerArgument", "protocol NarrowerArgument extends Wide { feed(x: Dog): Animal; } protocol Wide { feed(x: Animal): Animal; }"),
+        ("Count", "protocol Count extends Feeder { feed(x: Dog, y: Dog): Animal; }"),
+        ("Unrelated", "protocol Unrelated extends Feeder { feed(x: String): Animal; }"),
+    ] {
+        let code = format!("{} {} 1;", PROTOCOL_BASE, extension);
+        assert_eq!(semantic_errors(&code), vec![variance_error(name)], "{}", extension);
+    }
+}

@@ -37,7 +37,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - missing methods and properties, private properties used outside their
     type (including inheritors) and methods used without calling them;
   - inheriting from `Number`, `String` or `Boolean`, overrides with a different
-    signature, untyped protocol methods and duplicated arguments;
+    signature, protocol extensions that break variance, untyped protocol
+    methods and duplicated arguments;
   - types that cannot be inferred.
 - `docs/LANGUAGE.md`, the reference of the implemented dialect.
 
