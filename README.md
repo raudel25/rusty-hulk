@@ -1,5 +1,7 @@
 # rusty-hulk
 
+[![CI](https://github.com/raudel25/rusty-hulk/actions/workflows/ci.yml/badge.svg)](https://github.com/raudel25/rusty-hulk/actions/workflows/ci.yml)
+
 A compiler for [HULK](https://github.com/matcom/hulk), the teaching language
 of MatCom (University of Havana), written in Rust. It follows the path of the
 HULK book: from source to a type-checked program, to CIL (the book's BANNER
@@ -32,6 +34,8 @@ three-address code), to MIPS32 assembly, with a garbage collector.
   - **MIPS32** assembly with a hand-written runtime, run with SPIM.
 - **64-bit NaN-boxed values** in CIL and MIPS: numbers are plain doubles, and
   booleans, pointers and `null` live in the NaN space.
+- **An optimizer on the CIL**: copy propagation, constant folding and dead
+  code elimination with liveness analysis, for both compiled backends.
 - **Mark-sweep garbage collector** in the CIL virtual machine and the MIPS
   runtime.
 
@@ -111,6 +115,9 @@ Errors are reported with their position:
 ```
 $ hulk run broken.hulk
 Runtime error at line 1, column 28: Index 5 out of range for vector of size 3
+  |
+1 | let v = [1, 2, 3] in print(v[5]);
+  |                            ^^^^
 ```
 
 And `hulk cil` shows what the program is compiled to:
@@ -136,6 +143,9 @@ function Dog.speak {
 - `tests/cil_test.rs`: the format of the CIL; `tests/mips_test.rs`: the MIPS
   collector frees memory.
 
+GitHub Actions runs all of them, with SPIM, on every push to `main` and every
+pull request (`.github/workflows/ci.yml`).
+
 ## Project layout
 
 ```
@@ -145,7 +155,7 @@ src/
   hulk_semantic_check/  type collection, inference and checking; CheckedProgram
   hulk_backend/         the Backend trait, number formatting and shared math
   hulk_interpreter/     tree-walking interpreter
-  hulk_cil/             CIL: lowering, printer and virtual machine
+  hulk_cil/             CIL: lowering, optimizer, printer and virtual machine
   hulk_mips/            MIPS32 code generation and its runtime (runtime.s)
   hulk_cli.rs           the commands
 docs/LANGUAGE.md        the HULK dialect implemented, CIL, MIPS and memory

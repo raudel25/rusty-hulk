@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # The MIPS backend runs in the SPIM simulator; without it the program
+      # suite skips MIPS.
+      - name: Install SPIM
+        run: sudo apt-get update && sudo apt-get install -y spim
+      - name: Build
+        run: cargo build --verbose
+      - name: Test
+        run: cargo test --verbose
