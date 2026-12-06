@@ -88,6 +88,7 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The properties and methods of a type were stored in reverse order, so
   property initializers ran from last to first.
+- Protocols and function values did not conform to `Object`.
 - Crash on programs with an `if` whose branches have different types, a vector
   literal or a protocol declaration.
 - Crash when declaring a variable (double borrow of a scope).

@@ -1187,3 +1187,15 @@ fn untyped_lambda_with_a_wrong_body() {
         "Argument filter of function count_when must be NumberFilter, got (Number) -> String",
     );
 }
+
+#[test]
+fn every_value_conforms_to_object() {
+    let code = "
+        protocol P { f(): Number; }
+        type A { f(): Number => 1; }
+        function g(x: Number): Number => x;
+        let p: P = new A() in let o: Object = p, h: Object = g, l: Object = (y: Number) => y in 1;
+    ";
+
+    assert!(semantic_errors(code).is_empty());
+}

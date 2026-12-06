@@ -262,6 +262,7 @@ The builtin types are `Object`, `Number`, `String`, `Boolean` and `Range`.
 it if `B` is a protocol. A protocol conforms to another if every type that
 conforms to it would conform to the other, even without `extends` (L909).
 `Number`, `String` and `Boolean` only conform to themselves and `Object`.
+Every value conforms to `Object`, including protocols and functions.
 
 The type of an `if` is the lowest common ancestor of its branches, ultimately
 `Object` (L711). Values must conform to:

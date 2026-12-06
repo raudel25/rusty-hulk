@@ -2,6 +2,7 @@ use crate::hulk_semantic_check::semantic_context::hulk_function::{HulkFunction, 
 use crate::hulk_semantic_check::semantic_context::var_collector_context::{
     InferenceState, VarCollectorContext, VarCollectorContextRef,
 };
+use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::OBJECT_TYPE;
 use std::collections::HashSet;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
@@ -240,7 +241,14 @@ impl HulkType {
     }
 
     pub fn is_subtype_of(type_ref: &HulkTypeRef, other: &HulkTypeRef) -> bool {
-        Self::is_subtype_of_visiting(type_ref, other, &mut vec![])
+        // Every value is an Object, also protocols and function values, which
+        // have no parent.
+        let other_is_object = {
+            let other = other.borrow();
+            other.name == OBJECT_TYPE && !other.is_protocol
+        };
+
+        other_is_object || Self::is_subtype_of_visiting(type_ref, other, &mut vec![])
     }
 
     /// Protocols can conform to each other in both directions, so the types
