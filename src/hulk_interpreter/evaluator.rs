@@ -285,8 +285,6 @@ impl<'a, 't> Evaluator<'a, 't> {
                 return Ok(Value::string(&format!("{}{}{}", left, separator, right)));
             }
             BinaryOp::Equal | BinaryOp::NotEqual => {
-                self.check_not_null(&left, span)?;
-                self.check_not_null(&right, span)?;
                 return Ok(Value::Boolean(left.same(&right) == (*op == BinaryOp::Equal)));
             }
             _ => {}
@@ -308,13 +306,6 @@ impl<'a, 't> Evaluator<'a, 't> {
             BinaryOp::GreaterEqual => Value::Boolean(a >= b),
             _ => unreachable!(),
         })
-    }
-
-    fn check_not_null(&self, value: &Value<'a>, span: &Span) -> Result<(), RuntimeError> {
-        match value {
-            Value::Null => Err(null_error(span)),
-            _ => Ok(()),
-        }
     }
 
     pub(super) fn number(&self, value: &Value<'a>, span: &Span) -> Result<f64, RuntimeError> {
@@ -358,7 +349,7 @@ impl<'a, 't> Evaluator<'a, 't> {
                 self.to_string(&text, span)
             }
             Value::Function(_) => Ok("<function>".to_string()),
-            Value::Null => Err(null_error(span)),
+            Value::Null => Ok("null".to_string()),
         }
     }
 
@@ -498,7 +489,8 @@ impl<'a, 't> Evaluator<'a, 't> {
             Value::Function(f) if name == INVOKE_FUNCTION => {
                 return self.call_function(&f.function, args, span);
             }
-            Value::Null => return Err(null_error(span)),
+            // null only has the methods of Object.
+            Value::Null if !is_object_method(name) => return Err(null_error(span)),
             _ => {}
         }
 
@@ -788,6 +780,10 @@ fn bind<'a>(scope: &ScopeRef<'a>, names: &[&'a str], values: Vec<Value<'a>>) {
     for (name, value) in names.iter().zip(values) {
         scope.declare(name, value);
     }
+}
+
+fn is_object_method(name: &str) -> bool {
+    [TO_STRING_FUNCTION, EQUALS_FUNCTION, HASH_FUNCTION].contains(&name)
 }
 
 fn null_error(span: &Span) -> RuntimeError {

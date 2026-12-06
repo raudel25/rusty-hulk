@@ -1,0 +1,9 @@
+// A loop with no iterations is null, which works like any other value
+// except in arithmetic, conditions and methods other than Object's.
+let i = 0, n = while (i > 0) i, m = for (x in range(0, 0)) x in {
+    print(n);
+    print(n.toString());
+    print("value: " @ n);
+    print([n == m, n.equals(m), n == 1, n is Object, n is Number]);
+    print(n.hash());
+};

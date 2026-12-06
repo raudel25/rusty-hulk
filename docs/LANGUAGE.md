@@ -427,8 +427,11 @@ Runtime behavior:
 - The default `equals` compares references (values, for `Number`, `String` and
   `Boolean`) and the default `hash` is the number itself, an FNV-1a hash for
   strings and the address for objects.
-- A `while` or `for` with no iterations has no value: using it is a runtime
-  error.
+- A `while` or `for` with no iterations is `null`. It works like any other
+  value: `print` shows `null`, and `==`, `equals`, `hash`, `toString` and `is`
+  work with it (`null` is no type, not even `Object`). Using it in arithmetic,
+  in a condition, as an index or calling a method other than `Object`'s is a
+  runtime error.
 - `is` and `as` use the conformance computed by the semantic check. Objects
   are tested with their dynamic type; vectors and functions, which carry no
   type of their own, with the static type of the expression that created them
@@ -442,7 +445,8 @@ Runtime errors are reported with their position and stop the program:
 - `Cannot cast Dog to Cat`, when `as` fails;
 - `Index 3 out of range for vector of size 3` and `Index must be an integer, got 1.5`;
 - `Stack overflow`;
-- `Cannot use the value of a loop with no iterations`.
+- `Cannot use the value of a loop with no iterations`, when `null` is used in
+  arithmetic, a condition, an index or a method call.
 
 ## Not implemented
 

@@ -6,7 +6,8 @@ use crate::hulk_ast::Span;
 use crate::hulk_backend::{format_number, RuntimeError};
 use crate::hulk_cil::ir::{natives, BinaryOp, Function, InstrKind, Program, TypeDef, UnaryOp, ENTRY};
 use crate::hulk_semantic_check::builtins::{
-    BOOLEAN_TYPE, NUMBER_TYPE, OBJECT_TYPE, STRING_TYPE, TO_STRING_FUNCTION,
+    BOOLEAN_TYPE, EQUALS_FUNCTION, HASH_FUNCTION, NUMBER_TYPE, OBJECT_TYPE, STRING_TYPE,
+    TO_STRING_FUNCTION,
 };
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -281,7 +282,9 @@ impl<'p, 'o> Vm<'p, 'o> {
     /// Calls `method` on the first argument, by its dynamic type.
     fn vcall(&mut self, method: &str, args: Vec<Word>, span: &Span) -> Result<Word, RuntimeError> {
         let receiver = args[0];
-        if receiver.is_null() {
+        // null only has the methods of Object.
+        let object_method = [TO_STRING_FUNCTION, EQUALS_FUNCTION, HASH_FUNCTION].contains(&method);
+        if receiver.is_null() && !object_method {
             return null_error(span);
         }
 
@@ -388,9 +391,6 @@ impl<'p, 'o> Vm<'p, 'o> {
 
     fn binary(&self, op: BinaryOp, a: Word, b: Word, span: &Span) -> Result<Word, RuntimeError> {
         if let BinaryOp::Equal | BinaryOp::NotEqual = op {
-            if a.is_null() || b.is_null() {
-                return null_error(span);
-            }
             return Ok(Word::boolean(self.same(a, b) == (op == BinaryOp::Equal)));
         }
 
@@ -421,7 +421,7 @@ impl<'p, 'o> Vm<'p, 'o> {
             return Ok(b.to_string());
         }
         let Some(pointer) = word.as_pointer() else {
-            return null_error(span);
+            return Ok("null".to_string());
         };
 
         match &self.heap[pointer] {

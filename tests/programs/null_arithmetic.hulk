@@ -1,0 +1,2 @@
+// Arithmetic with null is an error.
+let i = 0, n = while (i > 0) i in n + 1;

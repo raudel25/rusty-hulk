@@ -86,6 +86,7 @@ impl<'a> Value<'a> {
             (Value::Vector(a), Value::Vector(b)) => Rc::ptr_eq(a, b),
             (Value::Object(a), Value::Object(b)) => Rc::ptr_eq(a, b),
             (Value::Function(a), Value::Function(b)) => Rc::ptr_eq(a, b),
+            (Value::Null, Value::Null) => true,
             _ => false,
         }
     }

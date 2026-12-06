@@ -1,0 +1,4 @@
+// null only has the methods of Object.
+type A { name(): String => "A"; }
+
+let a = new A() in (while (false) a).name();

@@ -7,6 +7,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A loop with no iterations is `null`, which can be printed, compared and
+  tested with `is`; only arithmetic, conditions, indexing and methods other
+  than `Object`'s fail with it.
 - The order of the types a type conforms to is sorted, so the CIL is stable.
 - `hulk` without arguments shows the help instead of compiling `./main.hulk`.
 - The help texts are embedded in the binary, so `hulk --help` works from any
