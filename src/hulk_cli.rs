@@ -133,7 +133,7 @@ fn parse(path: &str) -> Result<(String, Vec<Node>), String> {
 }
 
 /// Type checks a parsed program.
-fn check<'a>(program_str: &str, program_ast: &'a Vec<Node>) -> Result<CheckedProgram<'a>, String> {
+fn check(program_str: &str, program_ast: &Vec<Node>) -> Result<CheckedProgram, String> {
     hulk_semantic_check::check(program_ast)
         .map_err(|semantic_errors| {
             let mut error_msg = String::from("Compilation failed: semantic errors found");

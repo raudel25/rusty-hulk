@@ -56,7 +56,7 @@ pub fn cells(program: &Vec<Node>) -> HashSet<usize> {
                     }
                 }
             }
-            Node::Protocol { .. } | Node::Error => {}
+            Node::Protocol { .. } | Node::Macro { .. } | Node::Error => {}
         }
     }
 
@@ -186,6 +186,8 @@ pub fn children(e: &Expr) -> Vec<&Expr> {
             vec![iterable, expr]
         }
         Expr::Lambda { expr, .. } => vec![expr],
+        // Macros are expanded before the backends run.
+        Expr::BlockCall { .. } | Expr::Symbol(..) | Expr::Match { .. } => vec![],
         Expr::Number(..) | Expr::String(..) | Expr::Boolean(..) | Expr::Variable(..) | Expr::Error => {
             vec![]
         }

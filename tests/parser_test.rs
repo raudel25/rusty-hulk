@@ -1,4 +1,4 @@
-use rusty_hulk::hulk_ast::{BinaryOp, Expr, Node, UnaryOp};
+use rusty_hulk::hulk_ast::{BinaryOp, Expr, MacroParamKind, Node, Pattern, UnaryOp};
 use rusty_hulk::hulk_parser;
 
 #[test]
@@ -538,4 +538,75 @@ fn signs_bind_looser_than_power() {
 fn signs_before_keyword_expressions() {
     assert_eq!(shape("2 * -if (true) 1 else 2;"), "mul(2, neg(if))");
     assert_eq!(shape("2 ^ -if (true) 1 else 2;"), "pow(2, neg(if))");
+}
+
+// Macros (L1224)
+
+fn macro_params(code: &str) -> Vec<(MacroParamKind, String)> {
+    let program = hulk_parser::parse_input(code).expect("parser errors");
+    match &program[0] {
+        Node::Macro { params, .. } => params.iter().map(|p| (p.kind.clone(), p.name.clone())).collect(),
+        other => panic!("expected a macro, got {:?}", other),
+    }
+}
+
+#[test]
+fn macro_declarations() {
+    use MacroParamKind::*;
+
+    let repeat = "def repeat(n: Number, *expr: Object): Object =>
+        let total = n in while (total >= 0) { total := total - 1; expr; }; 1;";
+    assert_eq!(
+        macro_params(repeat),
+        vec![(Value, "n".to_string()), (Body, "expr".to_string())]
+    );
+
+    let swap = "def swap(@a: Object, @b: Object) {
+        let temp: Object = a in { a := b; b := temp; };
+    } 1;";
+    assert_eq!(
+        macro_params(swap),
+        vec![(Symbol, "a".to_string()), (Symbol, "b".to_string())]
+    );
+
+    let placeholder = "def repeat($iter: Number, n: Number, *expr: Object) { expr; } 1;";
+    assert_eq!(macro_params(placeholder)[0], (Placeholder, "iter".to_string()));
+}
+
+#[test]
+fn macro_invocations() {
+    let program =
+        hulk_parser::parse_input("let x = 1, y = 2 in { swap(@x, @y); repeat(10) { print(x); }; };").unwrap();
+    let Some(Node::Expression(Expr::Let { expr, .. })) = program.last() else {
+        panic!("expected a let");
+    };
+    let Expr::Block { exprs, .. } = expr.as_ref() else { panic!("expected a block") };
+
+    assert!(matches!(
+        &exprs[0],
+        Expr::FunctionCall { args, .. } if matches!(args.as_slice(), [Expr::Symbol(a, _), Expr::Symbol(b, _)] if a == "x" && b == "y")
+    ));
+    assert!(matches!(&exprs[1], Expr::BlockCall { args, .. } if args.len() == 1));
+}
+
+#[test]
+fn match_with_patterns() {
+    let code = "def simplify(expr: Number) {
+        match (expr) {
+            case (x1: Number + 0) => simplify(x1);
+            case (x1: Number * x2: Number) => simplify(x1) * simplify(x2);
+            case (-x) => x;
+            default => expr;
+        };
+    } 1;";
+    let program = hulk_parser::parse_input(code).expect("parser errors");
+    let Node::Macro { body, .. } = &program[0] else { panic!("expected a macro") };
+    let Expr::Block { exprs, .. } = body.as_ref() else { panic!("expected a block") };
+    let Expr::Match { cases, .. } = &exprs[0] else { panic!("expected a match") };
+
+    assert_eq!(cases.len(), 4);
+    assert!(matches!(&cases[0].pattern, Some(Pattern::Binary { op: BinaryOp::Add, rhs, .. }) if matches!(rhs.as_ref(), Pattern::Literal(_))));
+    assert!(matches!(&cases[1].pattern, Some(Pattern::Binary { op: BinaryOp::Multiply, .. })));
+    assert!(matches!(&cases[2].pattern, Some(Pattern::Unary { op: UnaryOp::Negate, .. })));
+    assert!(cases[3].pattern.is_none());
 }

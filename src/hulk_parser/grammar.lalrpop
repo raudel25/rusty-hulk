@@ -18,6 +18,7 @@ pub NodeList: Vec<Node> = {
     <start:@L> <first:Function> <rest:NodeList> <end:@R> => make_list(first, rest),
     <start:@L> <first:Type> <rest:NodeList> <end:@R> => make_list(first, rest),
     <start:@L> <first:Protocol> <rest:NodeList> <end:@R> => make_list(first, rest),
+    <start:@L> <first:Macro> <rest:NodeList> <end:@R> => make_list(first, rest),
     => vec![]
 }
 
@@ -560,7 +561,8 @@ pub Atom: Expr = {
     <start:@L> <expr:Vector> <end:@R> => expr,
     <start:@L> <expr:PropertyExpr> <end:@R> => expr,
     <start:@L> <expr:NewType> <end:@R> => expr,
-    <start:@L> <expr:Index> <end:@R> => expr
+    <start:@L> <expr:Index> <end:@R> => expr,
+    <start:@L> <expr:MatchExpr> <end:@R> => expr
 };
 
 pub Variable: Expr = {
@@ -577,8 +579,113 @@ pub ExprList: Vec<Expr> = {
 };
 
 pub FunctionCall: Expr = {
-    <start:@L> <s:Atom> "(" <args:ExprList> ")" <end:@R> => make_function_call(s, args, start, end),
-    <start:@L> <s:Atom> "("  ")" <end:@R> => make_function_call(s, vec![], start, end)
+    <start:@L> <s:Atom> "(" <args:CallArgList> ")" <end:@R> => make_function_call(s, args, start, end),
+    <start:@L> <s:Atom> "("  ")" <end:@R> => make_function_call(s, vec![], start, end),
+    // A macro invocation with a body block: `repeat(10) { ... }`.
+    <start:@L> <s:Atom> "(" <args:CallArgList> ")" <body:BlockExpr> <end:@R> => make_block_call(s, args, body, start, end),
+    <start:@L> <s:Atom> "("  ")" <body:BlockExpr> <end:@R> => make_block_call(s, vec![], body, start, end)
+};
+
+// The arguments of a call can also be symbols, `@x`, for macros.
+CallArg: Expr = {
+    Expr,
+    <start:@L> "@" <name:Identifier> <end:@R> => Expr::Symbol(name, Span::new(start, end)),
+};
+
+CallArgList: Vec<Expr> = {
+    <start:@L> <first:CallArg> "," <rest:CallArgList> <end:@R> => make_list(first, rest),
+    <start:@L> <first:CallArg> "," ! <end:@R> => {
+        new_parser_error_void(errors, "Expected an expression after ','", start, end);
+        vec![first]
+    },
+    <start:@L> <first:CallArg> <end:@R> => vec![first]
+};
+
+// Macros (L1224)
+
+MacroParamType: Option<ImpType> = {
+    ":" <t:ImpType> => Some(t),
+    => None,
+};
+
+MacroParam: MacroParam = {
+    <start:@L> <name:Identifier> <t:MacroParamType> <end:@R> => make_macro_param(MacroParamKind::Value, name, t, start, end),
+    <start:@L> "*" <name:Identifier> <t:MacroParamType> <end:@R> => make_macro_param(MacroParamKind::Body, name, t, start, end),
+    <start:@L> "@" <name:Identifier> <t:MacroParamType> <end:@R> => make_macro_param(MacroParamKind::Symbol, name, t, start, end),
+    <start:@L> "$" <name:Identifier> <t:MacroParamType> <end:@R> => make_macro_param(MacroParamKind::Placeholder, name, t, start, end),
+};
+
+MacroParamList: Vec<MacroParam> = {
+    <first:MacroParam> "," <rest:MacroParamList> => make_list(first, rest),
+    <first:MacroParam> => vec![first],
+};
+
+MacroParams: Vec<MacroParam> = {
+    "(" <params:MacroParamList> ")" => params,
+    "(" ")" => vec![],
+};
+
+pub Macro: Node = {
+    <start:@L> "def" <name:Identifier> <params:MacroParams> <t:MacroParamType> <body:BlockExpr> <end:@R> => make_macro(name, params, t, body, start, end),
+    <start:@L> "def" <name:Identifier> <params:MacroParams> <t:MacroParamType> "=>" <body:Expr> ";" <end:@R> => make_macro(name, params, t, body, start, end),
+    <start:@L> "def" <name:Identifier> <params:MacroParams> <t:MacroParamType> "=>" <body:Expr> ! <end:@R> => new_parser_error::<Node>(errors, "Expected ';' after expression body", start, end),
+    <start:@L> "def" ! <end:@R> => new_parser_error::<Node>(errors, "Expected macro declaration", start, end),
+};
+
+// match (e) { case (pattern) => e; ... default => e; }
+
+MatchExpr: Expr = {
+    <start:@L> "match" "(" <expr:Expr> ")" "{" <cases:MatchCases> "}" <end:@R> => make_match(expr, cases, start, end),
+};
+
+MatchCases: Vec<MatchCase> = {
+    <first:MatchCase> <rest:MatchCases> => make_list(first, rest),
+    => vec![],
+};
+
+MatchCase: MatchCase = {
+    <start:@L> "case" "(" <pattern:Pattern> ")" "=>" <body:Expr> ";" <end:@R> => MatchCase{pattern: Some(pattern), body, span: Span::new(start, end)},
+    <start:@L> "default" "=>" <body:Expr> ";" <end:@R> => MatchCase{pattern: None, body, span: Span::new(start, end)},
+};
+
+// Patterns have their own grammar, with the precedence of arithmetic.
+
+Pattern: Pattern = {
+    <start:@L> <lhs:Pattern> "+" <rhs:PatternTerm> <end:@R> => make_pattern_binary(lhs, BinaryOp::Add, rhs, start, end),
+    <start:@L> <lhs:Pattern> "-" <rhs:PatternTerm> <end:@R> => make_pattern_binary(lhs, BinaryOp::Subtract, rhs, start, end),
+    PatternTerm,
+};
+
+PatternTerm: Pattern = {
+    <start:@L> <lhs:PatternTerm> "*" <rhs:PatternUnary> <end:@R> => make_pattern_binary(lhs, BinaryOp::Multiply, rhs, start, end),
+    <start:@L> <lhs:PatternTerm> "/" <rhs:PatternUnary> <end:@R> => make_pattern_binary(lhs, BinaryOp::Divide, rhs, start, end),
+    PatternUnary,
+};
+
+PatternUnary: Pattern = {
+    <start:@L> "-" <inner:PatternUnary> <end:@R> => Pattern::Unary{op: UnaryOp::Negate, inner: Box::new(inner), span: Span::new(start, end)},
+    PatternFact,
+};
+
+PatternFact: Pattern = {
+    <start:@L> <lhs:PatternFact> "^" <rhs:PatternAtom> <end:@R> => make_pattern_binary(lhs, BinaryOp::Power, rhs, start, end),
+    <start:@L> <lhs:PatternFact> "%" <rhs:PatternAtom> <end:@R> => make_pattern_binary(lhs, BinaryOp::Modulus, rhs, start, end),
+    PatternAtom,
+};
+
+// The type of a pattern variable is a type name: in `x: Number * y` the `*`
+// is a product, not the iterable type `Number*`.
+PatternType: Option<ImpType> = {
+    ":" <start:@L> <name:Identifier> <end:@R> => Some(ImpType::Literal{name, span: Span::new(start, end)}),
+    => None,
+};
+
+PatternAtom: Pattern = {
+    <start:@L> <name:Identifier> <t:PatternType> <end:@R> => Pattern::Var{name, type_v: t, span: Span::new(start, end)},
+    <n:Number> => Pattern::Literal(n),
+    <s:String> => Pattern::Literal(s),
+    <b:Boolean> => Pattern::Literal(b),
+    "(" <p:Pattern> ")" => p,
 };
 
 // Generator vectors: `[x^2 | x in range(1, 10)]`. The head is a BoolExpr, so a
@@ -713,6 +820,11 @@ match {
     "is" => "is",
     "as" => "as",
     "new" => "new",
+    "def" => "def",
+    "match" => "match",
+    "case" => "case",
+    "default" => "default",
+    "$" => "$",
 
     "true" => "true",
     "false" => "false",   

@@ -1,8 +1,9 @@
 use crate::hulk_ast::{Expr, Node};
 use std::collections::HashMap;
 
-/// Identifies an expression of the checked AST by its address, which is stable
-/// while the program is borrowed by the `CheckedProgram`.
+/// Identifies an expression of the checked AST by its address. It is stable:
+/// the `CheckedProgram` owns the program, and moving it moves neither the
+/// buffer of its nodes nor their boxed expressions.
 pub type ExprId = usize;
 
 pub fn expr_id(expr: &Expr) -> ExprId {
@@ -12,8 +13,9 @@ pub fn expr_id(expr: &Expr) -> ExprId {
 /// A program that passed the semantic check, with what the backends need to
 /// know about it. Types are referred to by name, as in the error messages:
 /// `Number[]`, `Number*`, `(Number) -> Boolean`.
-pub struct CheckedProgram<'a> {
-    pub program: &'a Vec<Node>,
+pub struct CheckedProgram {
+    /// The program with its macros expanded.
+    pub program: Vec<Node>,
     /// The static type of every expression.
     pub expr_types: HashMap<ExprId, String>,
     /// How every `Expr::FunctionCall` is resolved.
@@ -81,7 +83,7 @@ pub struct TypeLayout {
     pub conforms_to: Vec<String>,
 }
 
-impl<'a> CheckedProgram<'a> {
+impl CheckedProgram {
     pub fn expr_type(&self, expr: &Expr) -> Option<&String> {
         self.expr_types.get(&expr_id(expr))
     }

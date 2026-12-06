@@ -111,6 +111,7 @@ pub fn dispatch_expr<R, V: ExprVisitor<R> + ?Sized>(v: &mut V, expr: &Expr) -> R
             expr: inner,
             ..
         } => v.visit_lambda(args, return_type, inner),
-        Expr::Error => v.visit_error(),
+        // Macros are expanded before any visitor runs.
+        Expr::BlockCall { .. } | Expr::Symbol(..) | Expr::Match { .. } | Expr::Error => v.visit_error(),
     }
 }

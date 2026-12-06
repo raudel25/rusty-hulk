@@ -31,6 +31,7 @@ src/
   hulk_parser/helper.rs         AST builders used by the grammar
   hulk_ast/                     AST: Node, Expr, DecType, DecFunc, DecVar...
   hulk_visitor/                 NodeVisitor and ExprVisitor traits
+  hulk_macros/                  macro expansion, before the semantic check
   hulk_semantic_check/
     hulk_semantic_check.rs      pipeline (check, semantic_check, main_type)
     checked_program.rs          CheckedProgram: expression types, calls, layouts
@@ -55,8 +56,13 @@ docs/LANGUAGE.md                the HULK dialect implemented, and its decisions
 
 ## Semantic pipeline
 
-`hulk_semantic_check::main_type` runs, in order:
+`hulk_semantic_check::check` runs, in order:
 
+0. `hulk_macros::expand`: replaces the invocations of macros by their bodies
+   (a syntactic pass on a copy of the program, which the `CheckedProgram`
+   then owns). After it, no `Node::Macro`, `Expr::BlockCall`, `Expr::Symbol`
+   or `Expr::Match` remains, so the visitors and backends treat them as
+   errors.
 1. `TypeCollector`: registers type and protocol names.
 2. `FunctionCollector`: registers signatures, parents (`Object` by default) and
    constructors. Then inheritance cycles are detected, inherited constructor

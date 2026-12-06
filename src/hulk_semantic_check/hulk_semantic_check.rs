@@ -1,5 +1,5 @@
 use crate::hulk_ast::{DecProtocol, Node};
-use crate::hulk_semantic_check::checked_program::CheckedProgram;
+use crate::hulk_semantic_check::checked_program::{Call, CheckedProgram, ExprId, Signature, TypeLayout};
 use crate::hulk_semantic_check::layouts::build_layouts;
 use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
 use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
@@ -12,7 +12,7 @@ use crate::hulk_semantic_check::semantic_visitor::function_collector::FunctionCo
 use crate::hulk_semantic_check::semantic_visitor::type_collector::TypeCollector;
 use crate::hulk_semantic_check::semantic_visitor::type_inference::{TypeInference, NEW_FUNCTION};
 use crate::hulk_visitor::NodeVisitor;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub fn semantic_check(program: &Vec<Node>) -> Result<(), Vec<SemanticError>> {
     check(program).map(|_| ())
@@ -24,9 +24,33 @@ pub fn main_type(program: &Vec<Node>) -> Result<Option<String>, Vec<SemanticErro
     check(program).map(|checked| checked.main_type)
 }
 
-/// Runs the semantic check and returns the program with the types and calls
-/// the backends need.
-pub fn check(program: &Vec<Node>) -> Result<CheckedProgram<'_>, Vec<SemanticError>> {
+/// Expands the macros of the program, runs the semantic check and returns the
+/// expanded program with the types and calls the backends need.
+pub fn check(program: &Vec<Node>) -> Result<CheckedProgram, Vec<SemanticError>> {
+    let program = crate::hulk_macros::expand(program)?;
+    let analysis = analyze(&program)?;
+
+    // The expressions are identified by their address, which moving the
+    // program into the CheckedProgram does not change.
+    Ok(CheckedProgram {
+        program,
+        expr_types: analysis.expr_types,
+        calls: analysis.calls,
+        types: analysis.types,
+        functions: analysis.functions,
+        main_type: analysis.main_type,
+    })
+}
+
+struct Analysis {
+    expr_types: HashMap<ExprId, String>,
+    calls: HashMap<ExprId, Call>,
+    types: HashMap<String, TypeLayout>,
+    functions: HashMap<String, Signature>,
+    main_type: Option<String>,
+}
+
+fn analyze(program: &Vec<Node>) -> Result<Analysis, Vec<SemanticError>> {
     let mut context = TypeCollectorContext::new();
 
     hulk_pre_defined_types(&mut context);
@@ -60,8 +84,7 @@ pub fn check(program: &Vec<Node>) -> Result<CheckedProgram<'_>, Vec<SemanticErro
     let calls = visitor.calls;
     let (types, functions) = build_layouts(&context, program);
 
-    Ok(CheckedProgram {
-        program,
+    Ok(Analysis {
         expr_types,
         calls,
         types,

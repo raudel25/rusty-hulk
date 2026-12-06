@@ -1,4 +1,4 @@
-use super::{DecFunc, DecProtocol, DecType, DecVar, Error, Expr, Span};
+use super::{DecFunc, DecProtocol, DecType, DecVar, Error, Expr, ImpType, MacroParam, Span};
 
 #[derive(Debug, Clone)]
 pub enum Node {
@@ -19,6 +19,14 @@ pub enum Node {
         functions: Vec<DecFunc>,
         span: Span,
     },
+    /// `def name(params): T => body`, expanded before the semantic check.
+    Macro {
+        name: String,
+        params: Vec<MacroParam>,
+        return_type: Option<ImpType>,
+        body: Box<Expr>,
+        span: Span,
+    },
     Error,
 }
 
@@ -29,6 +37,7 @@ impl Node {
             Node::Function { span, .. } => span,
             Node::Type { span, .. } => span,
             Node::Protocol { span, .. } => span,
+            Node::Macro { span, .. } => span,
             Node::Error {} => Span::default(),
         }
     }

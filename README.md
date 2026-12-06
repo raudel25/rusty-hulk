@@ -24,6 +24,9 @@ three-address code), to MIPS32 assembly, with a garbage collector.
   `exp`, `log`, `rand`, `range`, `PI`, `E`).
 - **Functors and lambdas**: functions as values, closures, and conformance of
   functions to protocols with an `invoke` method.
+- **Enumerables** (`iter()`) and **macros**, expanded at compile time: body
+  blocks, symbolic arguments, placeholders, hygienic variables and pattern
+  matching with `match`.
 - **Type inference** of variables, arguments, return types and properties,
   with clear error messages and their position.
 - **Three backends** that behave exactly alike, down to the digits they print

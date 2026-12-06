@@ -1,4 +1,4 @@
-use super::{span::Span, BinaryOp, DecVar, Error, ImpType, UnaryOp};
+use super::{span::Span, BinaryOp, DecVar, Error, ImpType, MatchCase, UnaryOp};
 
 #[derive(Debug, Clone)]
 pub enum Expr {
@@ -91,6 +91,22 @@ pub enum Expr {
         expr: Box<Expr>,
         span: Span,
     },
+    /// `m(args) { body }`: only for macros, which take the block as their
+    /// body argument.
+    BlockCall {
+        invoke: Box<Expr>,
+        args: Vec<Expr>,
+        body: Box<Expr>,
+        span: Span,
+    },
+    /// `@x`, a symbolic argument of a macro.
+    Symbol(String, Span),
+    /// `match (e) { case ... }`, only inside macros.
+    Match {
+        expr: Box<Expr>,
+        cases: Vec<MatchCase>,
+        span: Span,
+    },
     Error,
 }
 
@@ -117,7 +133,10 @@ impl Expr {
             | Expr::Index { span, .. }
             | Expr::Is { span, .. }
             | Expr::As { span, .. }
-            | Expr::Lambda { span, .. } => span.clone(),
+            | Expr::Lambda { span, .. }
+            | Expr::BlockCall { span, .. }
+            | Expr::Symbol(_, span)
+            | Expr::Match { span, .. } => span.clone(),
             _ => Span::default(),
         }
     }

@@ -41,10 +41,10 @@ fn run(checked: &CheckedProgram, out: &mut dyn Write) -> Result<(), RuntimeError
 
     let mut types = RuntimeTypes::new();
     types.collect(&prelude);
-    types.collect(checked.program);
+    types.collect(&checked.program);
 
     let mut evaluator = Evaluator::new(&types, checked, &mut *out);
-    for node in checked.program {
+    for node in &checked.program {
         if let Node::Expression(main) = node {
             evaluator.eval(main)?;
         }

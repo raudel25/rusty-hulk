@@ -12,7 +12,8 @@ pub trait NodeVisitor<R> {
                 span,
             } => self.visit_type(d, properties, functions, span),
             Node::Protocol { d, functions, span } => self.visit_protocol(d, functions, span),
-            Node::Error { .. } => self.visit_error(),
+            // Macros are expanded before any visitor runs.
+            Node::Macro { .. } | Node::Error { .. } => self.visit_error(),
         }
     }
 

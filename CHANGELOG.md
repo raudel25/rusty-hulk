@@ -32,6 +32,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Macros (`def`), expanded before the semantic check: body blocks
+  (`repeat(3) { ... }`), symbolic arguments (`@x`), placeholders (`$iter`),
+  sanitized variables and pattern matching with `match`.
 - The `Enumerable` protocol (`iter(): Iterable`): `for` and generators over an
   enumerable iterate the iterable its `iter()` returns.
 - `size()` on strings: the number of characters.

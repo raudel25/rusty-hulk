@@ -23,7 +23,7 @@ use std::collections::{HashMap, HashSet};
 pub fn lower(checked: &CheckedProgram) -> Program {
     let mut lowerer = Lowerer {
         checked,
-        cells: cells(checked.program),
+        cells: cells(&checked.program),
         types: vec![],
         data: vec![],
         strings: HashMap::new(),
@@ -35,7 +35,7 @@ pub fn lower(checked: &CheckedProgram) -> Program {
     lowerer.type_defs();
     lowerer.range_functions();
 
-    for node in checked.program {
+    for node in &checked.program {
         match node {
             Node::Function { d, body, .. } => lowerer.global_function(&d.name(), dec_func_args(d), body),
             Node::Type {
@@ -52,7 +52,7 @@ pub fn lower(checked: &CheckedProgram) -> Program {
                 }
             }
             Node::Expression(main) => lowerer.entry(main),
-            Node::Protocol { .. } | Node::Error => {}
+            Node::Protocol { .. } | Node::Macro { .. } | Node::Error => {}
         }
     }
 
@@ -63,8 +63,8 @@ pub fn lower(checked: &CheckedProgram) -> Program {
     }
 }
 
-struct Lowerer<'c, 'a> {
-    checked: &'c CheckedProgram<'a>,
+struct Lowerer<'a> {
+    checked: &'a CheckedProgram,
     /// Variables that live in a cell.
     cells: HashSet<usize>,
     types: Vec<TypeDef>,
@@ -94,7 +94,7 @@ fn object_methods() -> Vec<(String, String)> {
         .collect()
 }
 
-impl<'c, 'a> Lowerer<'c, 'a> {
+impl<'a> Lowerer<'a> {
     // Declarations
 
     /// One type for every type of the checked program, and the cell type.
@@ -490,7 +490,8 @@ impl<'c, 'a> Lowerer<'c, 'a> {
                 dst
             }
             Expr::Lambda { args, expr: body, .. } => self.lambda(b, e, args, body),
-            Expr::Error => {
+            // Macros are expanded before the backends run.
+            Expr::BlockCall { .. } | Expr::Symbol(..) | Expr::Match { .. } | Expr::Error => {
                 let dst = b.temp();
                 b.emit(InstrKind::Null { dst: dst.clone() });
                 dst

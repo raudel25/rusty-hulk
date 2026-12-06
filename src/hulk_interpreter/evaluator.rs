@@ -23,7 +23,7 @@ pub type EvalResult<'a> = Result<Value<'a>, RuntimeError>;
 
 pub struct Evaluator<'a, 't> {
     pub(super) types: &'t RuntimeTypes<'a>,
-    checked: &'t CheckedProgram<'a>,
+    checked: &'t CheckedProgram,
     pub(super) out: &'t mut dyn Write,
     globals: ScopeRef<'a>,
     scope: ScopeRef<'a>,
@@ -39,7 +39,7 @@ fn error<'a>(message: String, span: &Span) -> EvalResult<'a> {
 impl<'a, 't> Evaluator<'a, 't> {
     pub fn new(
         types: &'t RuntimeTypes<'a>,
-        checked: &'t CheckedProgram<'a>,
+        checked: &'t CheckedProgram,
         out: &'t mut dyn Write,
     ) -> Self {
         let globals = Scope::root();
@@ -209,7 +209,10 @@ impl<'a, 't> Evaluator<'a, 't> {
                     frame: self.frame.clone(),
                 },
             )),
-            Expr::Error => error("Invalid expression".to_string(), &Span::default()),
+            // Macros are expanded before the backends run.
+            Expr::BlockCall { .. } | Expr::Symbol(..) | Expr::Match { .. } | Expr::Error => {
+                error("Invalid expression".to_string(), &expr.span())
+            }
         }
     }
 

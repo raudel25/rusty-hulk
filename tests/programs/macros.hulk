@@ -1,0 +1,66 @@
+// Macros (L1224): expanded before the semantic check.
+
+// A body block: repeat(n) { ... }
+def repeat(n: Number, *expr: Object): Object =>
+    let total = n in
+        while (total > 0) {
+            total := total - 1;
+            expr;
+        };
+
+// Symbolic arguments: the variables of the invocation.
+def swap(@a: Object, @b: Object) {
+    let temp: Object = a in {
+        a := b;
+        b := temp;
+    };
+}
+
+// A placeholder: the invocation names the variable of the iteration.
+def count($iter: Number, n: Number, *expr: Object) {
+    let iter: Number = 0, total: Number = n in
+        while (total > 0) {
+            total := total - 1;
+            expr;
+            iter := iter + 1;
+        };
+}
+
+// Pattern matching on the expression of the argument, at compile time.
+def simplify(expr: Number) {
+    match (expr) {
+        case (x + 0) => simplify(x);
+        case (0 + x) => simplify(x);
+        case (x * 1) => simplify(x);
+        case (x1 * x2) => simplify(x1) * simplify(x2);
+        case (x1 + x2) => simplify(x1) + simplify(x2);
+        default => expr;
+    };
+}
+
+// A macro that uses another macro.
+def twice(*expr: Object) {
+    repeat(2) {
+        expr;
+    };
+}
+
+let total = 10, x: Object = 5, y: Object = "Hello World" in {
+    repeat(3) {
+        print("Hello");
+    };
+    // The total of the macro is not the total of the invocation.
+    repeat(2) {
+        print(total);
+    };
+    swap(@x, @y);
+    print(x);
+    print(y);
+    count(current, 3) {
+        print("iteration " @ current);
+    };
+    print(simplify((42 + 0) * 1));
+    twice() {
+        print("twice");
+    };
+};

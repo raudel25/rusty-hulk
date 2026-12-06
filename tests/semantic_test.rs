@@ -1280,7 +1280,7 @@ fn expression_type(code: &str, source: &str) -> String {
     let program = hulk_parser::parse_input(code).expect("parser errors");
     let checked = hulk_semantic_check::check(&program).expect("semantic errors");
 
-    let (_, expr) = expressions(&program, code)
+    let (_, expr) = expressions(&checked.program, code)
         .into_iter()
         .find(|(text, _)| text == source)
         .unwrap_or_else(|| panic!("no expression {}", source));
@@ -1292,7 +1292,7 @@ fn call_of(code: &str, source: &str) -> Call {
     let program = hulk_parser::parse_input(code).expect("parser errors");
     let checked = hulk_semantic_check::check(&program).expect("semantic errors");
 
-    let (_, expr) = expressions(&program, code)
+    let (_, expr) = expressions(&checked.program, code)
         .into_iter()
         .find(|(text, e)| text == source && matches!(e, Expr::FunctionCall { .. }))
         .unwrap_or_else(|| panic!("no call {}", source));
@@ -1516,4 +1516,95 @@ fn iterating_something_that_is_not_enumerable() {
         "type Box { iter(): Number => 1; } for (x in new Box()) x;",
         "Expression of type Box is not iterable",
     );
+}
+
+// Macros
+
+const MACROS: &str = "
+    def repeat(n: Number, *expr: Object) {
+        let total = n in while (total > 0) { total := total - 1; expr; };
+    }
+    def swap(@a: Object, @b: Object) {
+        let temp: Object = a in { a := b; b := temp; };
+    }
+    def count($iter: Number, n: Number, *expr: Object) {
+        let iter: Number = 0, total: Number = n in
+            while (total > 0) { total := total - 1; expr; iter := iter + 1; };
+    }
+";
+
+#[test]
+fn valid_macros() {
+    let code = format!(
+        "{} let x: Object = 1, y: Object = 2, total = 5 in {{
+            repeat(2) {{ print(total); }};
+            swap(@x, @y);
+            count(i, 3) {{ print(i + total); }};
+        }};",
+        MACROS
+    );
+
+    assert!(semantic_errors(&code).is_empty(), "{:?}", semantic_errors(&code));
+}
+
+#[test]
+fn macro_arguments_are_counted() {
+    single_error(
+        &format!("{} repeat(1, 2) {{ 3; }};", MACROS),
+        "Macro repeat expects 1 arguments, got 2",
+    );
+}
+
+#[test]
+fn macro_body_blocks() {
+    single_error(&format!("{} repeat(2);", MACROS), "Macro repeat needs a body block");
+    single_error(
+        &format!("{} let x: Object = 1, y: Object = 2 in swap(@x, @y) {{ 1; }};", MACROS),
+        "Macro swap does not take a body block",
+    );
+    single_error("print(1) { 2; };", "Only macros take a body block");
+}
+
+#[test]
+fn symbolic_and_placeholder_arguments() {
+    single_error(
+        &format!("{} let x: Object = 1 in swap(x, @x);", MACROS),
+        "Argument a of macro swap must be a symbol, like @a",
+    );
+    single_error(
+        &format!("{} count(1 + 1, 3) {{ 1; }};", MACROS),
+        "Argument iter of macro count must be a name for its placeholder",
+    );
+    single_error("let x = 1 in print(@x);", "@x can only be an argument of a macro");
+}
+
+#[test]
+fn symbols_must_have_the_right_type() {
+    // The expanded code assigns a String to a Number variable.
+    let code = format!("{} let x = 1, y = \"s\" in swap(@x, @y);", MACROS);
+
+    assert!(!semantic_errors(&code).is_empty());
+}
+
+#[test]
+fn match_outside_of_macros_and_without_cases() {
+    single_error(
+        "match (1) { default => 2; };",
+        "match can only be used in a macro",
+    );
+    single_error(
+        "def only_sums(e: Number) { match (e) { case (a + b) => a; }; } only_sums(3);",
+        "No case of the match fits and there is no default",
+    );
+}
+
+#[test]
+fn macros_that_never_end() {
+    single_error("def forever(x) => forever(x); forever(1);", "Expansion of macro forever is too deep");
+}
+
+#[test]
+fn macro_names() {
+    single_error("def m() => 1; def m() => 2; m();", "Macro m is already defined");
+    single_error("function m() => 1; def m() => 2; m();", "Macro m has the same name as a function");
 }

@@ -74,7 +74,7 @@ impl<'a> RuntimeTypes<'a> {
                     functions,
                     ..
                 } => self.collect_type(d, properties, functions),
-                Node::Protocol { .. } | Node::Expression(_) | Node::Error => {}
+                Node::Protocol { .. } | Node::Macro { .. } | Node::Expression(_) | Node::Error => {}
             }
         }
     }

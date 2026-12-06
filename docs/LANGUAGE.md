@@ -258,6 +258,78 @@ signature in error messages, as in `(Number) -> Boolean`.
 ancestor and exactly one shared signature protocol, the `if` has that protocol
 instead of `Object`, so the result can still be called.
 
+## Macros
+
+Macros (L1224) are expanded at compile time, before the semantic check: every
+invocation is replaced by the body of the macro, and the result is checked
+and compiled like any other code. `hulk cil` shows no trace of them.
+
+```hulk
+def repeat(n: Number, *expr: Object) =>
+    let total = n in while (total > 0) { total := total - 1; expr; };
+
+def swap(@a: Object, @b: Object) {
+    let temp: Object = a in { a := b; b := temp; };
+}
+
+def count($iter: Number, n: Number, *expr: Object) {
+    let iter: Number = 0, total: Number = n in
+        while (total > 0) { total := total - 1; expr; iter := iter + 1; };
+}
+
+repeat(3) { print("hello"); };
+swap(@x, @y);
+count(i, 3) { print(i); };
+```
+
+- **Arguments** are interpolated as expressions (L1281): where the body uses
+  `n`, the expression of the argument appears, and it is evaluated where and
+  as often as it is used.
+- `*expr` is the **body argument**, the block after the invocation:
+  `repeat(3) { ... }`. The parentheses are required, even without arguments.
+- `@a` is a **symbolic argument** (L1332): the invocation passes a variable,
+  `@x`, and the body reads and assigns it.
+- `$iter` is a **placeholder** (L1373): the invocation gives a name, `i`, to
+  the variable that the body declares as `iter`, which the body block can use.
+- **Sanitization** (L1318): every other variable the body declares (`let`,
+  `for`, generators, lambda arguments) gets a fresh name (`total$3`), so it
+  neither hides nor captures the variables of the invocation.
+- **Pattern matching** (L1416): `match` picks, at compile time, the first
+  `case` whose pattern has the structure of the expression, binding the
+  pattern variables to its parts; `default` matches anything.
+
+  ```hulk
+  def simplify(e: Number) {
+      match (e) {
+          case (x + 0) => simplify(x);
+          case (x * 1) => simplify(x);
+          default => e;
+      };
+  }
+
+  print(simplify((42 + 0) * 1));   // compiled as print(42)
+  ```
+
+  A pattern is a variable (`x` or `x: Number`), a literal, or `+ - * / ^ %`
+  and `-` over patterns. Macros can use other macros and themselves; an
+  expansion that nests more than 64 levels is an error.
+
+**Decisions:**
+
+- The types of the parameters and return of a macro, and of pattern
+  variables, are not checked when expanding, since there are no types yet:
+  the expanded code is checked instead, so a wrong argument is reported where
+  the body uses it.
+- The type of a pattern variable is a type name (`x: Number`): in
+  `x: Number * y` the `*` is a product, not the iterable type `Number*`.
+- `def`, `match`, `case` and `default` are keywords.
+
+Expansion errors are semantic errors: a wrong number of arguments, a missing
+or unexpected body block, a symbolic or placeholder argument that is not a
+symbol or a name, `@x` or `match` outside of a macro, a `match` with no case
+that fits and no `default`, an expansion too deep, and macros with the name of
+another macro or of a function.
+
 ## Builtins
 
 | Name | Signature |
@@ -555,9 +627,5 @@ Runtime errors are reported with their position and stop the program:
 
 ## Not implemented
 
-- **Code generation:** programs are only interpreted. The specification
-  proposes BANNER, a 3-address code, as an optional intermediate
-  representation (L31).
-- **Macros:** `def`, symbolic arguments, placeholders and `match` (L1224).
 - Identifiers starting with `_` are accepted, although the specification
   requires a letter (L327).

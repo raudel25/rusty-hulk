@@ -1,4 +1,7 @@
-use crate::hulk_ast::{BinaryOp, DecFunc, DecType, DecVar, Error, Expr, ImpType, Node, Span, UnaryOp};
+use crate::hulk_ast::{
+    BinaryOp, DecFunc, DecType, DecVar, Error, Expr, ImpType, MacroParam, MacroParamKind, MatchCase,
+    Node, Pattern, Span, UnaryOp,
+};
 use crate::hulk_parser::CustomParseError;
 
 pub fn make_binary_op(l: Expr, op: BinaryOp, r: Expr, start: usize, end: usize) -> Expr {
@@ -177,6 +180,64 @@ pub fn make_lambda(
         args,
         return_type,
         expr: Box::new(expr),
+        span: Span::new(start, end),
+    }
+}
+
+pub fn make_block_call(invoke: Expr, args: Vec<Expr>, body: Expr, start: usize, end: usize) -> Expr {
+    Expr::BlockCall {
+        invoke: Box::new(invoke),
+        args,
+        body: Box::new(body),
+        span: Span::new(start, end),
+    }
+}
+
+pub fn make_macro_param(
+    kind: MacroParamKind,
+    name: String,
+    type_v: Option<ImpType>,
+    start: usize,
+    end: usize,
+) -> MacroParam {
+    MacroParam {
+        kind,
+        name,
+        type_v,
+        span: Span::new(start, end),
+    }
+}
+
+pub fn make_macro(
+    name: String,
+    params: Vec<MacroParam>,
+    return_type: Option<ImpType>,
+    body: Expr,
+    start: usize,
+    end: usize,
+) -> Node {
+    Node::Macro {
+        name,
+        params,
+        return_type,
+        body: Box::new(body),
+        span: Span::new(start, end),
+    }
+}
+
+pub fn make_match(expr: Expr, cases: Vec<MatchCase>, start: usize, end: usize) -> Expr {
+    Expr::Match {
+        expr: Box::new(expr),
+        cases,
+        span: Span::new(start, end),
+    }
+}
+
+pub fn make_pattern_binary(lhs: Pattern, op: BinaryOp, rhs: Pattern, start: usize, end: usize) -> Pattern {
+    Pattern::Binary {
+        lhs: Box::new(lhs),
+        op,
+        rhs: Box::new(rhs),
         span: Span::new(start, end),
     }
 }
