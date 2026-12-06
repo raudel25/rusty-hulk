@@ -141,10 +141,13 @@ fn protocol_arguments_are_not_covariant() {
     protocol AnyFeeder { feed(a: Animal): Object; }
     type Picky { feed(a: Dog): Object => 1; }
     function g(f: AnyFeeder): AnyFeeder => f;
-    if (true) new Picky() else g(new Picky());
+    g(new Picky());
     ";
 
-    assert_eq!(main_type(code), Some("Object".to_string()));
+    assert_eq!(
+        semantic_errors(code),
+        vec!["Argument f of function g must be AnyFeeder, got Picky".to_string()]
+    );
 }
 
 #[test]
@@ -441,4 +444,98 @@ fn predefined_function_with_unknown_argument() {
         semantic_errors(code),
         vec!["Variable w is not defined".to_string()]
     );
+}
+
+fn single_error(code: &str, message: &str) {
+    assert_eq!(semantic_errors(code), vec![message.to_string()], "{}", code);
+}
+
+#[test]
+fn wrong_number_of_arguments() {
+    single_error(
+        "function f(x: Number) => x; f(1, 2);",
+        "Function f expects 1 arguments, got 2",
+    );
+    single_error("print(1, 2);", "Function print expects 1 arguments, got 2");
+    single_error(
+        "type A { m(x: Number) => x; } new A().m();",
+        "Method m expects 1 arguments, got 0",
+    );
+    single_error(
+        "type P(x: Number) { } new P();",
+        "Type P expects 1 arguments, got 0",
+    );
+}
+
+#[test]
+fn wrong_argument_type() {
+    single_error(
+        "function f(x: Number) => x; f(\"a\");",
+        "Argument x of function f must be Number, got String",
+    );
+    single_error(
+        "sqrt(\"a\");",
+        "Argument x of function sqrt must be Number, got String",
+    );
+    single_error(
+        "type A { m(x: Number) => x; } new A().m(\"a\");",
+        "Argument x of method m must be Number, got String",
+    );
+    single_error(
+        "type P(x: Number) { } new P(\"a\");",
+        "Argument x of type P must be Number, got String",
+    );
+    single_error(
+        "let h = (x: Number) => x in h(\"a\");",
+        "Argument x of function h must be Number, got String",
+    );
+}
+
+#[test]
+fn argument_type_inferred_from_the_body() {
+    single_error(
+        "function f(x) => x + 1; f(\"a\");",
+        "Argument x of function f must be Number, got String",
+    );
+}
+
+#[test]
+fn untyped_argument_accepts_different_calls() {
+    assert!(semantic_errors("function g(x) => x; { g(1); g(\"a\"); };").is_empty());
+}
+
+#[test]
+fn subtype_arguments_are_accepted() {
+    let code = "
+    type Animal { }
+    type Dog inherits Animal { }
+    function f(a: Animal) => a;
+    f(new Dog());
+    ";
+
+    assert!(semantic_errors(code).is_empty());
+}
+
+#[test]
+fn inherits_arguments_are_checked() {
+    single_error(
+        "type A(x: Number) { } type B inherits A(\"a\") { } 1;",
+        "Argument x of type A must be Number, got String",
+    );
+    single_error(
+        "type A(x: Number) { } type B(y: Number) inherits A { } 1;",
+        "Type A expects 1 arguments, got 0",
+    );
+    assert!(semantic_errors("type A(x: Number) { } type B inherits A { } new B(1);").is_empty());
+}
+
+#[test]
+fn not_callable() {
+    single_error("let x = 1 in x(2);", "Expression of type Number is not callable");
+}
+
+#[test]
+fn predefined_types_cannot_be_instantiated() {
+    single_error("new Number();", "Type Number cannot be instantiated");
+    assert!(semantic_errors("new Object();").is_empty());
 }

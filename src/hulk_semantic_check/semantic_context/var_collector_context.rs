@@ -128,9 +128,13 @@ impl VarCollectorContext {
 
 #[derive(Debug)]
 pub enum InferenceState {
+    /// The type is exactly this one (annotated, or fixed by its usage).
     Equal(HulkTypeRef),
+    /// Lower bound: values of this type flow into the variable.
     Parent(HulkTypeRef),
+    /// Upper bound: the variable is used where this type is expected.
     Child(HulkTypeRef),
+    /// Upper and lower bound, in that order.
     Between(HulkTypeRef, HulkTypeRef),
     None,
 }
@@ -163,13 +167,24 @@ impl InferenceState {
         }
     }
 
+    /// The most precise known type: the type of the values the variable holds.
     pub fn get_type(&self) -> Option<HulkTypeRef> {
         match self {
             InferenceState::Equal(type_ref)
             | InferenceState::Child(type_ref)
             | InferenceState::Parent(type_ref)
-            | InferenceState::Between(type_ref, _) => Some(type_ref.clone()),
+            | InferenceState::Between(_, type_ref) => Some(type_ref.clone()),
             InferenceState::None => None,
+        }
+    }
+
+    /// The most general type the variable accepts, if its usage restricts it.
+    pub fn upper_bound(&self) -> Option<HulkTypeRef> {
+        match self {
+            InferenceState::Equal(type_ref)
+            | InferenceState::Child(type_ref)
+            | InferenceState::Between(type_ref, _) => Some(type_ref.clone()),
+            InferenceState::Parent(_) | InferenceState::None => None,
         }
     }
 
@@ -179,63 +194,134 @@ impl InferenceState {
             _ => true,
         }
     }
+
+    /// Combines the current state with new information. Incompatible
+    /// information is ignored here; the check pass reports it.
     pub fn replace(&mut self, new_state: InferenceState) {
-        match (self.clone(), new_state) {
-            (InferenceState::None, new_state) => *self = new_state,
-            (_, InferenceState::None) => {}
-            (InferenceState::Equal(_), _) => {}
-            (InferenceState::Parent(state), InferenceState::Equal(new_state)) => {
-                if HulkType::is_subtype_of(&state, &new_state) {
-                    *self = InferenceState::Equal(new_state);
-                }
+        let sub = HulkType::is_subtype_of;
+        let join = |a: &HulkTypeRef, b: &HulkTypeRef| HulkType::minimum_subtype(a, b);
+
+        let next = match (self.clone(), new_state) {
+            (InferenceState::None, new_state) => Some(new_state),
+            (_, InferenceState::None) | (InferenceState::Equal(_), _) => None,
+
+            (InferenceState::Parent(lower), InferenceState::Equal(t)) if sub(&lower, &t) => {
+                Some(InferenceState::Equal(t))
             }
-            (InferenceState::Child(state), InferenceState::Equal(new_state)) => {
-                if HulkType::is_subtype_of(&new_state, &state) {
-                    *self = InferenceState::Equal(new_state);
-                }
+            (InferenceState::Child(upper), InferenceState::Equal(t)) if sub(&t, &upper) => {
+                Some(InferenceState::Equal(t))
             }
-            (InferenceState::Between(state_p, state_c), InferenceState::Equal(new_state)) => {
-                if HulkType::is_subtype_of(&new_state, &state_p)
-                    && HulkType::is_subtype_of(&state_c, &new_state)
-                {
-                    *self = InferenceState::Equal(new_state);
-                }
+            (InferenceState::Between(upper, lower), InferenceState::Equal(t))
+                if sub(&lower, &t) && sub(&t, &upper) =>
+            {
+                Some(InferenceState::Equal(t))
             }
-            (InferenceState::Parent(state), InferenceState::Parent(new_state)) => {
-                if HulkType::is_subtype_of(&state, &new_state) {
-                    *self = InferenceState::Parent(new_state);
-                }
+
+            (InferenceState::Parent(lower), InferenceState::Parent(t)) => {
+                join(&lower, &t).map(InferenceState::Parent)
             }
-            (InferenceState::Child(state), InferenceState::Child(new_state)) => {
-                if HulkType::is_subtype_of(&new_state, &state) {
-                    *self = InferenceState::Child(new_state);
-                }
+            (InferenceState::Child(upper), InferenceState::Child(t)) if sub(&t, &upper) => {
+                Some(InferenceState::Child(t))
             }
-            (InferenceState::Parent(state), InferenceState::Child(new_state)) => {
-                if HulkType::is_subtype_of(&new_state, &state) {
-                    *self = InferenceState::Between(state, new_state);
-                }
+
+            (InferenceState::Parent(lower), InferenceState::Child(upper))
+            | (InferenceState::Child(upper), InferenceState::Parent(lower))
+                if sub(&lower, &upper) =>
+            {
+                Some(InferenceState::Between(upper, lower))
             }
-            (InferenceState::Child(state), InferenceState::Parent(new_state)) => {
-                if HulkType::is_subtype_of(&state, &new_state) {
-                    *self = InferenceState::Between(new_state, state);
-                }
+
+            (InferenceState::Between(upper, lower), InferenceState::Parent(t)) => {
+                join(&lower, &t)
+                    .filter(|lower| sub(lower, &upper))
+                    .map(|lower| InferenceState::Between(upper, lower))
             }
-            (InferenceState::Between(state_p, state_c), InferenceState::Parent(new_state)) => {
-                if HulkType::is_subtype_of(&new_state, &state_p)
-                    && HulkType::is_subtype_of(&state_c, &new_state)
-                {
-                    *self = InferenceState::Between(new_state, state_c);
-                }
+            (InferenceState::Between(upper, lower), InferenceState::Child(t))
+                if sub(&t, &upper) && sub(&lower, &t) =>
+            {
+                Some(InferenceState::Between(t, lower))
             }
-            (InferenceState::Between(state_p, state_c), InferenceState::Child(new_state)) => {
-                if HulkType::is_subtype_of(&new_state, &state_p)
-                    && HulkType::is_subtype_of(&state_c, &new_state)
-                {
-                    *self = InferenceState::Between(state_p, new_state);
-                }
-            }
-            (_, _) => {}
+
+            _ => None,
+        };
+
+        if let Some(next) = next {
+            *self = next;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::hulk_pre_defined_types;
+    use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
+
+    fn types() -> (HulkTypeRef, HulkTypeRef, HulkTypeRef) {
+        let mut context = TypeCollectorContext::new();
+        hulk_pre_defined_types(&mut context);
+
+        (
+            context.get_hulk_type("Object").unwrap(),
+            context.get_hulk_type("Number").unwrap(),
+            context.get_hulk_type("String").unwrap(),
+        )
+    }
+
+    fn combine(first: InferenceState, second: InferenceState) -> String {
+        let mut state = first;
+        state.replace(second);
+        state.describe()
+    }
+
+    #[test]
+    fn lower_bounds_join() {
+        let (_, number, string) = types();
+
+        assert_eq!(
+            combine(InferenceState::Parent(number), InferenceState::Parent(string)),
+            ">=Object"
+        );
+    }
+
+    #[test]
+    fn compatible_bounds_make_an_interval() {
+        let (object, number, _) = types();
+
+        assert_eq!(
+            combine(
+                InferenceState::Child(object.clone()),
+                InferenceState::Parent(number.clone())
+            ),
+            "Number..Object"
+        );
+        assert_eq!(
+            combine(InferenceState::Parent(number), InferenceState::Child(object)),
+            "Number..Object"
+        );
+    }
+
+    #[test]
+    fn conflicting_bounds_are_ignored() {
+        let (object, number, _) = types();
+
+        // An Object flows in, but it is used as a Number.
+        assert_eq!(
+            combine(InferenceState::Parent(object), InferenceState::Child(number)),
+            ">=Object"
+        );
+    }
+
+    #[test]
+    fn interval_narrows() {
+        let (object, number, string) = types();
+        let interval = || InferenceState::Between(object.clone(), number.clone());
+
+        assert_eq!(
+            combine(interval(), InferenceState::Child(number.clone())),
+            "Number..Number"
+        );
+        assert_eq!(combine(interval(), InferenceState::Child(string)), "Number..Object");
+        assert_eq!(combine(interval(), InferenceState::Equal(number)), "=Number");
     }
 }

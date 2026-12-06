@@ -159,8 +159,20 @@ impl<'a> TypeInference<'a> {
         signatures
     }
 
-    fn visit_inherits_args(&mut self, current_type: &HulkTypeRef, inherits_args: &Vec<Expr>) {
-        if inherits_args.is_empty() {
+    fn visit_inherits_args(&mut self, d: &DecType, current_type: &HulkTypeRef) {
+        let DecType::WithInherits {
+            args,
+            inherits_args,
+            inherits_name,
+            span,
+            ..
+        } = d
+        else {
+            return;
+        };
+
+        // A type without arguments that passes none takes its parent's ones.
+        if args.is_empty() && inherits_args.is_empty() {
             return;
         }
 
@@ -172,6 +184,7 @@ impl<'a> TypeInference<'a> {
         let parent = HulkType::get_parent(current_type).unwrap();
 
         if let Some(f) = HulkType::get_new_function(&parent) {
+            self.check_call(&f, "type", inherits_name, inherits_args, &args_type, span);
             inference_function_call(
                 self.type_context,
                 &self.current_context,
@@ -179,6 +192,64 @@ impl<'a> TypeInference<'a> {
                 inherits_args,
                 &args_type,
             );
+        }
+    }
+
+    /// Reports a call with the wrong number of arguments or with an argument
+    /// that is not a subtype of the type its parameter accepts.
+    fn check_call(
+        &mut self,
+        f: &HulkFunctionRef,
+        kind: &str,
+        name: &str,
+        args: &Vec<Expr>,
+        args_type: &Vec<Option<HulkTypeRef>>,
+        span: &Span,
+    ) {
+        if self.pass != Pass::Check {
+            return;
+        }
+
+        let params = HulkFunction::get_args(f);
+        let kind = format!("{}{}", kind[..1].to_uppercase(), &kind[1..]);
+
+        if params.len() != args.len() {
+            self.report(SemanticError::new(
+                format!(
+                    "{} {} expects {} arguments, got {}",
+                    kind,
+                    name,
+                    params.len(),
+                    args.len()
+                ),
+                span.clone(),
+            ));
+            return;
+        }
+
+        let var_context = HulkFunction::get_var_context(f);
+
+        for (i, (param, annotation)) in params.iter().enumerate() {
+            let expected = annotation.clone().or_else(|| {
+                VarCollectorContext::get_variable(&var_context, param.as_str())
+                    .and_then(|state| state.upper_bound())
+            });
+
+            if let (Some(expected), Some(actual)) = (expected, &args_type[i]) {
+                if !HulkType::is_subtype_of(actual, &expected) {
+                    self.report(SemanticError::new(
+                        format!(
+                            "Argument {} of {} {} must be {}, got {}",
+                            param,
+                            kind.to_lowercase(),
+                            name,
+                            HulkType::get_name(&expected),
+                            HulkType::get_name(actual)
+                        ),
+                        args[i].span(),
+                    ));
+                }
+            }
         }
     }
 
@@ -320,9 +391,7 @@ impl NodeVisitor<()> for TypeInference<'_> {
             let aux = self.current_context.clone();
             self.current_context = new_context;
 
-            if let DecType::WithInherits { inherits_args, .. } = d {
-                self.visit_inherits_args(&current_type, inherits_args);
-            }
+            self.visit_inherits_args(d, &current_type);
 
             let property_context = HulkType::get_property_context(&current_type);
 
@@ -453,7 +522,7 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         &mut self,
         invoke: &Expr,
         args: &Vec<Expr>,
-        _: &Span,
+        span: &Span,
     ) -> Option<HulkTypeRef> {
         // obj.m(args) calls the method m of the type of obj.
         if let Expr::Property { expr: obj, name, .. } = invoke {
@@ -464,6 +533,7 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
             let method = obj_type.and_then(|t| HulkType::get_function(&t, name.as_str()));
 
             if let Some(f) = method {
+                self.check_call(&f, "method", name, args, &args_type, span);
                 inference_function_call(
                     self.type_context,
                     &self.current_context,
@@ -478,6 +548,7 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
             return None;
         }
 
+        let invoke_expr = invoke;
         let invoke = match invoke {
             Expr::Variable(name, span)
                 if VarCollectorContext::get_variable(&self.current_context, name.as_str())
@@ -494,8 +565,13 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         let args_type: Vec<Option<HulkTypeRef>> =
             args.iter().map(|arg| self.visit_expr(arg)).collect();
 
-        if let Some(invoke) = invoke {
-            if let Some(f) = HulkType::get_function(&invoke, INVOKE_FUNCTION) {
+        if let Some(invoke_type) = invoke {
+            if let Some(f) = HulkType::get_function(&invoke_type, INVOKE_FUNCTION) {
+                let name = match invoke_expr {
+                    Expr::Variable(name, _) => name.clone(),
+                    _ => HulkType::get_name(&invoke_type),
+                };
+                self.check_call(&f, "function", &name, args, &args_type, span);
                 inference_function_call(
                     self.type_context,
                     &self.current_context,
@@ -506,6 +582,14 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
 
                 return HulkFunction::get_return_type(&f);
             }
+
+            self.report(SemanticError::new(
+                format!(
+                    "Expression of type {} is not callable",
+                    HulkType::get_name(&invoke_type)
+                ),
+                span.clone(),
+            ));
         }
 
         None
@@ -707,8 +791,16 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
             self.report(SemanticError::new(message, span.clone()));
         }
 
+        if [NUMBER_TYPE, STRING_TYPE, BOOLEAN_TYPE].contains(&name.as_str()) {
+            self.report(SemanticError::new(
+                format!("Type {} cannot be instantiated", name),
+                span.clone(),
+            ));
+        }
+
         if let Some(type_v) = type_v.clone() {
             if let Some(f) = HulkType::get_new_function(&type_v) {
+                self.check_call(&f, "type", name, args, &args_type, span);
                 inference_function_call(
                     self.type_context,
                     &self.current_context,
