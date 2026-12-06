@@ -373,3 +373,72 @@ fn declaration_errors_skip_inference() {
 
     assert_eq!(errors, vec!["Type with name 'Nope' does not exist".to_string()]);
 }
+
+#[test]
+fn undefined_variable() {
+    assert_eq!(
+        semantic_errors("x + 1;"),
+        vec!["Variable x is not defined".to_string()]
+    );
+}
+
+#[test]
+fn variable_out_of_scope() {
+    assert_eq!(
+        semantic_errors("{ let x = 1 in x; x; };"),
+        vec!["Variable x is not defined".to_string()]
+    );
+}
+
+#[test]
+fn self_outside_a_method() {
+    assert_eq!(
+        semantic_errors("self;"),
+        vec!["Variable self is not defined".to_string()]
+    );
+}
+
+#[test]
+fn constructor_arguments_are_not_visible_in_methods() {
+    let code = "type A(w: Number) { w = w; get() => w; } 1;";
+
+    assert_eq!(
+        semantic_errors(code),
+        vec!["Variable w is not defined".to_string()]
+    );
+}
+
+#[test]
+fn undefined_function() {
+    assert_eq!(
+        semantic_errors("f(1);"),
+        vec!["Function f is not defined".to_string()]
+    );
+}
+
+#[test]
+fn undefined_type_in_new() {
+    assert_eq!(
+        semantic_errors("new Nope();"),
+        vec!["Type Nope is not defined".to_string()]
+    );
+}
+
+#[test]
+fn protocols_cannot_be_instantiated() {
+    assert_eq!(
+        semantic_errors("new Iterable();"),
+        vec!["Protocol Iterable cannot be instantiated".to_string()]
+    );
+}
+
+#[test]
+fn predefined_function_with_unknown_argument() {
+    // Used to panic: predefined functions did not declare their arguments.
+    let code = "type A(w: Number) { get() => print(w); } 1;";
+
+    assert_eq!(
+        semantic_errors(code),
+        vec!["Variable w is not defined".to_string()]
+    );
+}

@@ -134,8 +134,7 @@ pub fn inference_function_call(
                 )
             } else if let Some(type_v) =
                 VarCollectorContext::get_variable(&context, args_name[i].as_str())
-                    .unwrap()
-                    .get_type()
+                    .and_then(|state| state.get_type())
             {
                 inference_expr(
                     type_context,

@@ -145,6 +145,15 @@ pub fn hulk_pre_defined_functions(context: &mut TypeCollectorContext) {
             .collect();
         let f = HulkFunction::new(name.to_string(), args, Some(return_type));
 
+        let var_context = HulkFunction::get_var_context(&f);
+        for (arg, type_arg) in HulkFunction::get_args(&f) {
+            VarCollectorContext::set_variable_with_state(
+                &var_context,
+                arg.as_str(),
+                InferenceState::Equal(type_arg.unwrap()),
+            );
+        }
+
         let value = create_function_value(context, &f);
         VarCollectorContext::set_variable_with_state(
             &context.main_context,

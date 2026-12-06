@@ -361,12 +361,17 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         self.type_context.get_hulk_type(NUMBER_TYPE)
     }
 
-    fn visit_variable(&mut self, name: &String, _: &Span) -> Option<HulkTypeRef> {
+    fn visit_variable(&mut self, name: &String, span: &Span) -> Option<HulkTypeRef> {
         if let Some(type_inf) =
             VarCollectorContext::get_variable(&self.current_context, name.as_str())
         {
             return type_inf.get_type();
         }
+
+        self.report(SemanticError::new(
+            format!("Variable {} is not defined", name),
+            span.clone(),
+        ));
 
         None
     }
@@ -473,7 +478,19 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
             return None;
         }
 
-        let invoke = self.visit_expr(invoke);
+        let invoke = match invoke {
+            Expr::Variable(name, span)
+                if VarCollectorContext::get_variable(&self.current_context, name.as_str())
+                    .is_none() =>
+            {
+                self.report(SemanticError::new(
+                    format!("Function {} is not defined", name),
+                    span.clone(),
+                ));
+                None
+            }
+            _ => self.visit_expr(invoke),
+        };
         let args_type: Vec<Option<HulkTypeRef>> =
             args.iter().map(|arg| self.visit_expr(arg)).collect();
 
@@ -675,10 +692,20 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         None
     }
 
-    fn visit_new_type(&mut self, name: &String, args: &Vec<Expr>, _: &Span) -> Option<HulkTypeRef> {
+    fn visit_new_type(&mut self, name: &String, args: &Vec<Expr>, span: &Span) -> Option<HulkTypeRef> {
         let type_v = self.type_context.get_type(name);
         let args_type: Vec<Option<HulkTypeRef>> =
             args.iter().map(|arg| self.visit_expr(arg)).collect();
+
+        if type_v.is_none() {
+            let message = if self.type_context.has_protocol(name) {
+                format!("Protocol {} cannot be instantiated", name)
+            } else {
+                format!("Type {} is not defined", name)
+            };
+
+            self.report(SemanticError::new(message, span.clone()));
+        }
 
         if let Some(type_v) = type_v.clone() {
             if let Some(f) = HulkType::get_new_function(&type_v) {
