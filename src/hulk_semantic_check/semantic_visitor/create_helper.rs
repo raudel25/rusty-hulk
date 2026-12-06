@@ -1,7 +1,7 @@
 use crate::hulk_semantic_check::semantic_context::hulk_function::{HulkFunction, HulkFunctionRef};
 use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
     BOOLEAN_TYPE, CURRENT_FUNCTION, GET_INDEX_FUNCTION, INDEXABLE_PROTOCOL, INVOKE_FUNCTION,
-    ITERABLE_PROTOCOL, NEXT_FUNCTION, NUMBER_TYPE, OBJECT_TYPE, RESET_FUNCTION, SET_INDEX_FUNCTION,
+    ITERABLE_PROTOCOL, NEXT_FUNCTION, NUMBER_TYPE, OBJECT_TYPE, SET_INDEX_FUNCTION, SIZE_FUNCTION,
 };
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
@@ -22,6 +22,10 @@ pub fn create_vector(context: &mut TypeCollectorContext, inner_type: HulkTypeRef
 
     add_iter_functions(context, &value, &inner_type);
     add_index_functions(context, &value, &inner_type);
+
+    let number = context.get_hulk_type(NUMBER_TYPE).unwrap();
+    let size = HulkFunction::new(SIZE_FUNCTION.to_string(), vec![], Some(number));
+    HulkType::set_function(&value, size);
 
     let iterable = create_iterable(context, inner_type.clone());
     HulkType::set_protocol(&value, iterable);
@@ -151,10 +155,8 @@ fn add_iter_functions(
     value: &HulkTypeRef,
     inner_type: &HulkTypeRef,
 ) {
-    let object = context.get_hulk_type(OBJECT_TYPE).unwrap();
     let boolean = context.get_hulk_type(BOOLEAN_TYPE).unwrap();
 
-    let reset = HulkFunction::new(RESET_FUNCTION.to_string(), vec![], Some(object));
     let next = HulkFunction::new(NEXT_FUNCTION.to_string(), vec![], Some(boolean));
     let current = HulkFunction::new(
         CURRENT_FUNCTION.to_string(),
@@ -162,7 +164,6 @@ fn add_iter_functions(
         Some(inner_type.clone()),
     );
 
-    HulkType::set_function(&value, reset);
     HulkType::set_function(&value, next);
     HulkType::set_function(&value, current);
 }

@@ -610,6 +610,8 @@ fn operand_types() {
     single_error("true @ \"a\";", "Operator @ expects String or Number, got Boolean");
     single_error("-\"a\";", "Operator - expects Number, got String");
     single_error("!1;", "Operator ! expects Boolean, got Number");
+    single_error("1 == \"a\";", "Operator == expects Number, got String");
+    single_error("true != 1;", "Operator != expects Number, got Boolean");
 }
 
 #[test]
@@ -617,7 +619,7 @@ fn valid_operands() {
     for code in [
         "\"a\" @ 1;",
         "1 @@ \"a\";",
-        "1 == \"a\";",
+        "1 == 2 & 3 != 4;",
         "1 + 2 * 3 ^ 2 % 4;",
         "1 < 2 & !(2 >= 3) | true;",
     ] {
@@ -806,4 +808,50 @@ fn override_in_a_grandchild() {
         "type A { m(): Number => 1; } type B inherits A { } type C inherits B { m(): Boolean => true; } 1;",
         "Method m of type C must have the signature () -> Number of the method it overrides, got () -> Boolean",
     );
+}
+
+#[test]
+fn iterable_without_reset() {
+    let code = "
+    type Countdown(n: Number) {
+        n = n;
+        next(): Boolean => (self.n := self.n - 1) >= 0;
+        current(): Number => self.n;
+    }
+    for (x in new Countdown(3)) x;
+    ";
+
+    assert!(semantic_errors(code).is_empty());
+}
+
+#[test]
+fn cannot_inherit_from_builtin_types() {
+    single_error(
+        "type A inherits Number { } 1;",
+        "Type A cannot inherit from Number",
+    );
+}
+
+#[test]
+fn properties_are_private_to_inheritors() {
+    single_error(
+        "type A { x = 1; } type B inherits A { get() => self.x; } 1;",
+        "Property x is private to type A",
+    );
+}
+
+#[test]
+fn hidden_self_is_a_normal_variable() {
+    let code = "type A { x = 1; m() => let self = 2 in self := 3; } 1;";
+
+    assert!(semantic_errors(code).is_empty());
+    single_error(
+        "type A { x = 1; m() => let self = new A() in self.x; } 1;",
+        "Property x of type A is private",
+    );
+}
+
+#[test]
+fn vector_size() {
+    assert_eq!(main_type("[1, 2, 3].size();"), Some("Number".to_string()));
 }

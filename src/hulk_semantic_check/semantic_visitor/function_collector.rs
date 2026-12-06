@@ -1,6 +1,8 @@
 use crate::hulk_ast::{DecFunc, DecType, DecVar};
 use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
-use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::OBJECT_TYPE;
+use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
+    BOOLEAN_TYPE, NUMBER_TYPE, OBJECT_TYPE, STRING_TYPE,
+};
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
 use crate::hulk_semantic_check::semantic_visitor::type_inference::NEW_FUNCTION;
@@ -217,6 +219,17 @@ impl<'a> NodeVisitor<bool> for FunctionCollector<'a> {
         }
 
         ok = match d {
+            crate::hulk_ast::DecType::WithInherits {
+                inherits_name,
+                span,
+                ..
+            } if [NUMBER_TYPE, STRING_TYPE, BOOLEAN_TYPE].contains(&inherits_name.as_str()) => {
+                self.errors.push(SemanticError::new(
+                    format!("Type {} cannot inherit from {}", name, inherits_name),
+                    span.clone(),
+                ));
+                false
+            }
             crate::hulk_ast::DecType::WithInherits {
                 inherits_name,
                 span,

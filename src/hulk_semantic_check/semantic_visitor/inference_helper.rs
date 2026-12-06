@@ -50,8 +50,12 @@ pub fn inference_binary_op_inner(
         BinaryOp::And | BinaryOp::Or => {
             InferenceState::Equal(type_context.get_hulk_type(BOOLEAN_TYPE).unwrap())
         }
-        BinaryOp::Equal | BinaryOp::NotEqual => InferenceState::None,
-        BinaryOp::Greater | BinaryOp::GreaterEqual | BinaryOp::Less | BinaryOp::LessEqual => {
+        BinaryOp::Equal
+        | BinaryOp::NotEqual
+        | BinaryOp::Greater
+        | BinaryOp::GreaterEqual
+        | BinaryOp::Less
+        | BinaryOp::LessEqual => {
             InferenceState::Equal(type_context.get_hulk_type(NUMBER_TYPE).unwrap())
         }
         BinaryOp::SpaceConcat | BinaryOp::Concat => InferenceState::None,

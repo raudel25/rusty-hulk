@@ -1,6 +1,6 @@
 use crate::hulk_ast::{BinaryOp, Expr, Span, UnaryOp};
 use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
-use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{BOOLEAN_TYPE, COMPARABLE_PROTOCOL, CURRENT_FUNCTION, GET_INDEX_FUNCTION, INDEXABLE_PROTOCOL, INVOKE_FUNCTION, ITERABLE_PROTOCOL, NEXT_FUNCTION, NUMBER_TYPE, OBJECT_TYPE, RESET_FUNCTION, SET_INDEX_FUNCTION, STRING_TYPE};
+use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{BOOLEAN_TYPE, COMPARABLE_PROTOCOL, CURRENT_FUNCTION, GET_INDEX_FUNCTION, INDEXABLE_PROTOCOL, INVOKE_FUNCTION, ITERABLE_PROTOCOL, NEXT_FUNCTION, NUMBER_TYPE, OBJECT_TYPE, SET_INDEX_FUNCTION, STRING_TYPE};
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
 use crate::hulk_semantic_check::semantic_context::var_collector_context::{

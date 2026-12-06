@@ -21,8 +21,8 @@ pub const TO_STRING_FUNCTION: &str = "toString";
 pub const HASH_FUNCTION: &str = "hash";
 pub const EQUALS_FUNCTION: &str = "equals";
 
-pub const RESET_FUNCTION: &str = "reset";
 pub const NEXT_FUNCTION: &str = "next";
+pub const SIZE_FUNCTION: &str = "size";
 pub const CURRENT_FUNCTION: &str = "current";
 
 pub const GET_INDEX_FUNCTION: &str = "getIndex";
@@ -62,7 +62,6 @@ pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
         Some(boolean.clone()),
     );
 
-    let reset = HulkFunction::new(RESET_FUNCTION.to_string(), vec![], Some(object.clone()));
     let next = HulkFunction::new(NEXT_FUNCTION.to_string(), vec![], Some(boolean.clone()));
     let current = HulkFunction::new(CURRENT_FUNCTION.to_string(), vec![], Some(object.clone()));
 
@@ -96,7 +95,6 @@ pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
     HulkType::set_function(&object, hash);
     HulkType::set_function(&object, equals);
 
-    HulkType::set_function(&iterable, reset);
     HulkType::set_function(&iterable, next);
     HulkType::set_function(&iterable, current);
 

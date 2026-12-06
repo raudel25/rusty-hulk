@@ -38,6 +38,8 @@ pub struct TypeInference<'a> {
     type_context: &'a mut TypeCollectorContext,
     current_context: VarCollectorContextRef,
     current_type: Option<HulkTypeRef>,
+    /// Variables of the method being visited, where its `self` is declared.
+    method_context: Option<VarCollectorContextRef>,
     pass: Pass,
     pub main_type: Option<HulkTypeRef>,
     pub errors: Vec<SemanticError>,
@@ -61,6 +63,7 @@ impl<'a> TypeInference<'a> {
             current_context: VarCollectorContext::new(),
             pass: Pass::Collect,
             current_type: None,
+            method_context: None,
             main_type: None,
             errors: vec![],
             uninferred: vec![],
@@ -324,9 +327,7 @@ impl<'a> TypeInference<'a> {
         }
 
         let (description, expected) = match target {
-            Expr::Variable(name, _)
-                if name == SELF_VARIABLE && self.current_type.is_some() =>
-            {
+            Expr::Variable(_, _) if self.is_method_self(target) => {
                 self.report(SemanticError::new(
                     "Cannot assign to self".to_string(),
                     span.clone(),
@@ -360,12 +361,11 @@ impl<'a> TypeInference<'a> {
                 (format!("variable {}", name), expected)
             }
             Expr::Property { expr: inner, name, .. } => {
-                let inner_type = match inner.as_ref() {
-                    Expr::Variable(var, _) if var == SELF_VARIABLE => self.current_type.clone(),
-                    // Accessing it already reports that the property is private.
-                    _ => return,
-                };
-                let Some(inner_type) = inner_type else { return };
+                // Accessing it already reports that the property is private.
+                if !self.is_method_self(inner) {
+                    return;
+                }
+                let Some(inner_type) = self.current_type.clone() else { return };
 
                 if HulkType::get_function(&inner_type, name).is_some() {
                     self.report(SemanticError::new(
@@ -405,6 +405,18 @@ impl<'a> TypeInference<'a> {
         }
     }
 
+    /// Whether the expression is the `self` of the current method, and not a
+    /// variable that hides it.
+    fn is_method_self(&self, expr: &Expr) -> bool {
+        let (Expr::Variable(name, _), Some(method_context)) = (expr, &self.method_context) else {
+            return false;
+        };
+
+        name == SELF_VARIABLE
+            && VarCollectorContext::find_declaring_context(&self.current_context, name)
+                .is_some_and(|declaring| Rc::ptr_eq(&declaring, method_context))
+    }
+
     /// Reports an operand whose type is not a subtype of any allowed type.
     fn check_operand(
         &mut self,
@@ -415,7 +427,7 @@ impl<'a> TypeInference<'a> {
     ) {
         let Some(actual) = actual else { return };
 
-        if self.pass != Pass::Check || allowed.is_empty() {
+        if self.pass != Pass::Check {
             return;
         }
 
@@ -591,9 +603,14 @@ impl NodeVisitor<()> for TypeInference<'_> {
             VarCollectorContext::add_child(&self.current_context, context.clone());
 
             let aux = self.current_context.clone();
+            let aux_method = self.method_context.clone();
+            if self.current_type.is_some() {
+                self.method_context = Some(context.clone());
+            }
             self.current_context = context;
             let body_type = self.visit_expr(body);
             self.current_context = aux;
+            self.method_context = aux_method;
 
             if let (DecFunc::WithType { .. }, Some(body_type), Some(declared)) =
                 (d, &body_type, HulkFunction::get_return_type(&f))
@@ -1125,7 +1142,6 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
 
     fn visit_property(&mut self, name: &String, inner: &Expr, span: &Span) -> Option<HulkTypeRef> {
         let inner_type = self.visit_expr(inner)?;
-        let through_self = matches!(inner, Expr::Variable(var, _) if var == SELF_VARIABLE);
 
         if HulkType::get_property_state(&inner_type, name.as_str()).is_none() {
             self.report(SemanticError::new(
@@ -1139,8 +1155,9 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
             return None;
         }
 
-        // Properties are private: only the methods of the type reach them.
-        if !through_self {
+        // Properties are private: only the methods of the type that declares
+        // them reach them, through self (not even inheritors).
+        if !self.is_method_self(inner) {
             self.report(SemanticError::new(
                 format!(
                     "Property {} of type {} is private",
@@ -1149,6 +1166,17 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
                 ),
                 span.clone(),
             ));
+        } else if let Some(owner) = HulkType::get_property_owner(&inner_type, name.as_str()) {
+            if !Rc::ptr_eq(&owner, &inner_type) {
+                self.report(SemanticError::new(
+                    format!(
+                        "Property {} is private to type {}",
+                        name,
+                        HulkType::get_name(&owner)
+                    ),
+                    span.clone(),
+                ));
+            }
         }
 
         HulkType::get_property(&inner_type, name.as_ref())
@@ -1325,8 +1353,7 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
     }
 }
 
-/// Symbol of a binary operator and the types its operands accept (any type
-/// when empty).
+/// Symbol of a binary operator and the types its operands accept.
 fn binary_operands(op: &BinaryOp) -> (&'static str, &'static [&'static str]) {
     const NUMBER: &[&str] = &[NUMBER_TYPE];
     const BOOLEAN: &[&str] = &[BOOLEAN_TYPE];
@@ -1347,7 +1374,7 @@ fn binary_operands(op: &BinaryOp) -> (&'static str, &'static [&'static str]) {
         BinaryOp::Or => ("|", BOOLEAN),
         BinaryOp::Concat => ("@", CONCAT),
         BinaryOp::SpaceConcat => ("@@", CONCAT),
-        BinaryOp::Equal => ("==", &[]),
-        BinaryOp::NotEqual => ("!=", &[]),
+        BinaryOp::Equal => ("==", NUMBER),
+        BinaryOp::NotEqual => ("!=", NUMBER),
     }
 }
