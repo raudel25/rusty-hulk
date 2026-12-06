@@ -6,8 +6,9 @@ https://github.com/matcom/hulk; references like (L711) point to lines of that
 file. Where the specification is silent or ambiguous, the choice made here is
 marked as a **decision**.
 
-Status: the front end (parser and semantic analysis) covers the core language.
-There is no interpreter or code generator yet (see [Not implemented](#not-implemented)).
+Status: the front end (parser and semantic analysis) covers the core language,
+and `hulk run` executes programs with a tree-walking interpreter (see
+[Execution](#execution)). There is no code generator yet.
 
 ## Programs
 
@@ -322,11 +323,57 @@ The compiler reports, with their position:
   expression that has other errors or depends, even transitively, on one that
   has them.
 
+## Execution
+
+`hulk run` checks a program and then executes it with the backend chosen in
+`src/hulk_compiler.rs`. The backends implement the `Backend` trait
+(`src/hulk_backend`); for now the only one is the tree-walking interpreter in
+`src/hulk_interpreter`, and a compiler will replace it.
+
+Runtime behavior:
+
+- `print(x)` writes `x.toString()` (dynamic dispatch, so overrides are used)
+  followed by a newline, and returns `x`.
+- `&` and `|` short-circuit. `@` and `@@` convert numbers with `toString()`.
+- `new T(args)` evaluates the arguments passed to the parent and initializes
+  it first, then the properties of `T` in declaration order.
+- `base(args)` starts the lookup at the parent of the type that declares the
+  running method, not at the parent of the dynamic type.
+- The builtin `Range` is interpreted from its definition in the specification
+  (L925), so it can be inherited.
+- `for` walks vectors directly, and any other value through `next()` and
+  `current()`.
+
+**Decisions:**
+
+- Integers are printed without decimals (`3`, not `3.0`); other numbers use
+  the shortest representation that round-trips (`1.5`).
+- The default `toString()` of an object is its type name; vectors are printed
+  as `[1, 2, 3]`.
+- The default `equals` compares references (values, for `Number`, `String` and
+  `Boolean`) and the default `hash` is the number itself, an FNV-1a hash for
+  strings and the address for objects.
+- A `while` or `for` with no iterations has no value: using it is a runtime
+  error.
+- `is` and `as` with protocols, `T*` and functor types check structurally that
+  the methods exist with the same number of arguments, since the inferred
+  types are not available at run time; `T[]` checks every element.
+- Calls nest at most 10000 levels deep.
+- Vectors can also be iterated explicitly with `next()` and `current()`, which
+  keep a position in the vector.
+
+Runtime errors are reported with their position and stop the program:
+
+- `Cannot cast Dog to Cat`, when `as` fails;
+- `Index 3 out of range for vector of size 3` and `Index must be an integer, got 1.5`;
+- `Stack overflow`;
+- `Cannot use the value of a loop with no iterations`.
+
 ## Not implemented
 
-- **Execution:** there is no interpreter or code generator, so `hulk run` does
-  not run programs. The specification proposes BANNER, a 3-address code, as an
-  optional intermediate representation (L31).
+- **Code generation:** programs are only interpreted. The specification
+  proposes BANNER, a 3-address code, as an optional intermediate
+  representation (L31).
 - **`Enumerable`:** the protocol with `iter()` and `for` over enumerables
   (L990).
 - **Macros:** `def`, symbolic arguments, placeholders and `match` (L1224).

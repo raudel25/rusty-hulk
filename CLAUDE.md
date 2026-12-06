@@ -9,8 +9,9 @@ written in Rust. The language reference for this project is
 
 ```sh
 cargo build                      # regenerates the parser if the grammar changed
-cargo test                       # parser, semantic and internal tests
+cargo test                       # parser, semantic, interpreter and internal tests
 cargo run -- compile file.hulk   # parse and type check a program
+cargo run -- run file.hulk       # check and execute a program
 cargo run                        # compiles ./main.hulk
 ```
 
@@ -30,10 +31,13 @@ src/
     hulk_semantic_check.rs      pipeline (semantic_check, main_type)
     semantic_context/           types, functions, variable scopes, builtins
     semantic_visitor/           the visitors (see below)
-  hulk_compiler.rs              CLI commands (compile, run)
+  hulk_backend/                 Backend trait: executes checked programs
+  hulk_interpreter/             tree-walking interpreter, the current Backend
+  hulk_compiler.rs              CLI commands (compile, run); backend() picks the Backend
 tests/
   parser_test.rs                parser tests
   semantic_test.rs              semantic tests (error messages, inferred types)
+  interpreter_test.rs           interpreter tests (program output, runtime errors)
 docs/LANGUAGE.md                the HULK dialect implemented, and its decisions
 ```
 

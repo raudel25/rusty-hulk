@@ -13,6 +13,10 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Tree-walking interpreter: `hulk run` executes programs, reporting runtime
+  errors (invalid casts, indexes out of range, stack overflow) with their
+  position. The CLI runs it through the `Backend` trait, so a compiler can
+  replace it.
 - Keyword expressions (`let`, `if`, `while`, `for`) as the last operand of an
   operator, as in `total + if (c) 1 else 0`.
 - Generator vectors with a single bar, `[x ^ 2 | x in range(1, 10)]`.

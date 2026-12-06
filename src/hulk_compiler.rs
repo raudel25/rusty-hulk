@@ -1,7 +1,8 @@
 use std::fs;
+use crate::hulk_ast::{Node, Span};
+use crate::hulk_backend::Backend;
+use crate::hulk_interpreter::Interpreter;
 use crate::{hulk_parser, hulk_semantic_check};
-use crate::hulk_parser::CustomParseError;
-use crate::hulk_semantic_check::SemanticError;
 
 fn read_file(path: &str) -> Result<String, std::io::Error> {
     std::fs::read_to_string(path)
@@ -27,26 +28,21 @@ fn get_line_col_from_offset(content: &str, offset: usize) -> (usize, usize) {
     (line, col)
 }
 
-fn display_semantic_error(semantic_error: SemanticError, program_str: &str)-> String {
-    let (line, col) = get_line_col_from_offset(program_str, semantic_error.span.start);
-    format!(
-        "Semantic error at line {}, column {}: {}",
-        line, col, semantic_error.message
-    )
+fn display_error(kind: &str, message: &str, span: &Span, program_str: &str) -> String {
+    let (line, col) = get_line_col_from_offset(program_str, span.start);
+    format!("{} error at line {}, column {}: {}", kind, line, col, message)
 }
 
-fn display_parser_error(parser_error: CustomParseError, program_str: &str)-> String {
-    let (line, col) = get_line_col_from_offset(program_str, parser_error.span.start);
-    format!(
-        "Parser error at line {}, column {}: {}",
-        line, col, parser_error.message
-    )
+/// The backend that executes programs. Replacing the interpreter with a
+/// compiler only needs changing this function.
+fn backend() -> Box<dyn Backend> {
+    Box::new(Interpreter)
 }
 
 pub fn hulk_compile(path: &str) -> bool {
     println!("Compiling {}", path);
 
-    match compile_internal(path) {
+    match frontend(path) {
         Ok(_) => {
             println!("Compilation successful");
             true
@@ -58,7 +54,8 @@ pub fn hulk_compile(path: &str) -> bool {
     }
 }
 
-fn compile_internal(path: &str) -> Result<(), String> {
+/// Reads, parses and type checks a program, returning its source and AST.
+fn frontend(path: &str) -> Result<(String, Vec<Node>), String> {
     let program_str = read_file(path)
         .map_err(|e| format!("Failed to read file: {}\nError: {}", path, e))?;
 
@@ -66,7 +63,7 @@ fn compile_internal(path: &str) -> Result<(), String> {
         .map_err(|parser_errors|{
             let mut error_msg = String::from("Compilation failed: parser errors found");
             for error in parser_errors {
-                error_msg.push_str(&format!("\n{}", display_parser_error(error, &program_str)));
+                error_msg.push_str(&format!("\n{}", display_error("Parser", &error.message, &error.span, &program_str)));
             }
             error_msg
         })?;
@@ -75,25 +72,27 @@ fn compile_internal(path: &str) -> Result<(), String> {
         .map_err(|semantic_errors| {
             let mut error_msg = String::from("Compilation failed: semantic errors found");
             for error in semantic_errors {
-                error_msg.push_str(&format!("\n{}", display_semantic_error(error, &program_str)));
+                error_msg.push_str(&format!("\n{}", display_error("Semantic", &error.message, &error.span, &program_str)));
             }
             error_msg
         })?;
 
-    Ok(())
+    Ok((program_str, program_ast))
 }
 
 pub fn hulk_run(path: &str) -> bool {
-    println!("Running {}", path);
-
-    match hulk_compile(path) {
-        true => {
-            println!("Executing program...");
-            println!("Execution completed successfully");
-            true
+    let (program_str, program_ast) = match frontend(path) {
+        Ok(program) => program,
+        Err(e) => {
+            eprintln!("{}", e);
+            return false;
         }
-        false => {
-            eprintln!("Cannot run: compilation failed");
+    };
+
+    match backend().execute(&program_ast, &mut std::io::stdout()) {
+        Ok(()) => true,
+        Err(error) => {
+            eprintln!("{}", display_error("Runtime", &error.message, &error.span, &program_str));
             false
         }
     }
