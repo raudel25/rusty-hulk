@@ -3,6 +3,7 @@ use crate::hulk_backend::Backend;
 use crate::hulk_cil::CilBackend;
 use crate::hulk_interpreter::Interpreter;
 use crate::hulk_mips::MipsBackend;
+use crate::hulk_native::{NativeBackend, Target};
 use crate::hulk_semantic_check::CheckedProgram;
 use crate::{hulk_cil, hulk_parser, hulk_semantic_check};
 
@@ -85,13 +86,15 @@ fn source_context(source: &str, span: &Span) -> String {
 /// compiles the program and runs it in its virtual machine; the interpreter,
 /// the reference of the tests, walks the AST; MIPS compiles it to assembly
 /// and runs it with SPIM.
-pub const BACKENDS: [&str; 3] = ["cil", "interpreter", "mips"];
+pub const BACKENDS: [&str; 5] = ["cil", "interpreter", "mips", "arm64", "x86-64"];
 
 fn backend(name: &str) -> Option<Box<dyn Backend>> {
     match name {
         "cil" => Some(Box::new(CilBackend::default())),
         "interpreter" => Some(Box::new(Interpreter)),
         "mips" => Some(Box::new(MipsBackend::default())),
+        "arm64" => Some(Box::new(NativeBackend::new(Target::Arm64MacOs))),
+        "x86-64" => Some(Box::new(NativeBackend::new(Target::x86_64()?))),
         _ => None,
     }
 }

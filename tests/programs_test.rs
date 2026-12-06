@@ -14,12 +14,15 @@ use rusty_hulk::hulk_cil::CilBackend;
 use rusty_hulk::hulk_cli::display_error;
 use rusty_hulk::hulk_interpreter::Interpreter;
 use rusty_hulk::hulk_mips::{spim_available, MipsBackend};
+use rusty_hulk::hulk_native::{NativeBackend, Target};
 use rusty_hulk::{hulk_parser, hulk_semantic_check};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The interpreter, the reference, goes first. MIPS needs the `spim`
-/// simulator (`brew install spim`) and is skipped without it.
+/// simulator (`brew install spim`), and the native backends a `cc` and a
+/// machine that runs their code; the ones that are not available are
+/// skipped.
 fn backends() -> Vec<(&'static str, Box<dyn Backend>)> {
     let mut backends: Vec<(&'static str, Box<dyn Backend>)> =
         vec![
@@ -39,6 +42,26 @@ fn backends() -> Vec<(&'static str, Box<dyn Backend>)> {
         ));
     } else {
         eprintln!("spim is not installed: skipping the MIPS backend");
+    }
+
+    // Native code for the targets this machine can build and run.
+    for (name, stress_name, target) in [
+        ("arm64", "arm64-gc-stress", Some(Target::Arm64MacOs)),
+        ("x86-64", "x86-64-gc-stress", Target::x86_64()),
+    ] {
+        let Some(target) = target.filter(|t| t.available()) else {
+            eprintln!("cannot build and run {}: skipping it", name);
+            continue;
+        };
+        backends.push((name, Box::new(NativeBackend::new(target))));
+        backends.push((
+            stress_name,
+            Box::new(NativeBackend {
+                target,
+                heap_size: 4 << 20,
+                gc_stress: true,
+            }),
+        ));
     }
     backends
 }
@@ -107,42 +130,60 @@ fn bless(path: &Path, extension: &str, content: &str) {
     }
 }
 
+/// The failures of one program in every backend.
+fn check_program(path: &Path, blessing: bool) -> Vec<String> {
+    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+    let mut failures = vec![];
+
+    for (i, (backend_name, backend)) in backends().iter().enumerate() {
+        let outcome = match execute(backend.as_ref(), path) {
+            Ok(outcome) => outcome,
+            Err(errors) => {
+                failures.push(format!("{} does not compile:\n{}", name, errors));
+                break;
+            }
+        };
+
+        if blessing && i == 0 {
+            bless(path, "out", &outcome.out);
+            bless(path, "err", &outcome.err);
+            continue;
+        }
+
+        for (what, extension, actual) in [
+            ("output", "out", &outcome.out),
+            ("error", "err", &outcome.err),
+        ] {
+            let expected = expected(path, extension);
+            if *actual != expected {
+                failures.push(format!(
+                    "{} ({}): unexpected {}\n--- expected\n{}--- got\n{}",
+                    name, backend_name, what, expected, actual
+                ));
+            }
+        }
+    }
+    failures
+}
+
+/// The programs run in parallel: the native backends spend most of their
+/// time in `cc`.
 #[test]
 fn programs_produce_the_expected_output() {
     let blessing = std::env::var("HULK_BLESS").is_ok_and(|v| v == "1");
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let programs = programs();
+
     let mut failures = vec![];
-
-    for path in programs() {
-        let name = path.file_name().unwrap().to_string_lossy().into_owned();
-
-        for (i, (backend_name, backend)) in backends().iter().enumerate() {
-            let outcome = match execute(backend.as_ref(), &path) {
-                Ok(outcome) => outcome,
-                Err(errors) => {
-                    failures.push(format!("{} does not compile:\n{}", name, errors));
-                    break;
-                }
-            };
-
-            if blessing && i == 0 {
-                bless(&path, "out", &outcome.out);
-                bless(&path, "err", &outcome.err);
-                continue;
-            }
-
-            for (what, extension, actual) in [
-                ("output", "out", &outcome.out),
-                ("error", "err", &outcome.err),
-            ] {
-                let expected = expected(&path, extension);
-                if *actual != expected {
-                    failures.push(format!(
-                        "{} ({}): unexpected {}\n--- expected\n{}--- got\n{}",
-                        name, backend_name, what, expected, actual
-                    ));
-                }
-            }
-        }
+    for chunk in programs.chunks(threads) {
+        let results: Vec<Vec<String>> = std::thread::scope(|s| {
+            let handles: Vec<_> = chunk
+                .iter()
+                .map(|path| s.spawn(move || check_program(path, blessing)))
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        failures.extend(results.into_iter().flatten());
     }
 
     assert!(failures.is_empty(), "\n{}", failures.join("\n\n"));

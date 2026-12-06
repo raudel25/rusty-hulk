@@ -1,4 +1,5 @@
 pub mod math;
+pub mod process;
 
 use crate::hulk_ast::{ImpType, Span};
 use crate::hulk_semantic_check::CheckedProgram;

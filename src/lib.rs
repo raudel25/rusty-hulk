@@ -7,5 +7,6 @@ pub mod hulk_cli;
 pub mod hulk_interpreter;
 pub mod hulk_macros;
 pub mod hulk_mips;
+pub mod hulk_native;
 pub mod hulk_semantic_check;
 pub mod hulk_visitor;
