@@ -18,7 +18,6 @@ pub const RANGE_TYPE: &str = "Range";
 
 pub const ITERABLE_PROTOCOL: &str = "Iterable";
 pub const INDEXABLE_PROTOCOL: &str = "Indexable";
-pub const COMPARABLE_PROTOCOL: &str = "Comparable";
 
 pub const TO_STRING_FUNCTION: &str = "toString";
 pub const HASH_FUNCTION: &str = "hash";
@@ -30,8 +29,6 @@ pub const CURRENT_FUNCTION: &str = "current";
 
 pub const GET_INDEX_FUNCTION: &str = "getIndex";
 pub const SET_INDEX_FUNCTION: &str = "setIndex";
-
-pub const COMPARE_TO_FUNCTION: &str = "compareTo";
 
 pub const INVOKE_FUNCTION: &str = "invoke";
 
@@ -55,7 +52,6 @@ pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
 
     let iterable = HulkType::new(ITERABLE_PROTOCOL.to_string(), true);
     let indexable = HulkType::new(INDEXABLE_PROTOCOL.to_string(), true);
-    let comparable = HulkType::new(COMPARABLE_PROTOCOL.to_string(), true);
 
     let to_string = HulkFunction::new(TO_STRING_FUNCTION.to_string(), vec![], Some(string.clone()));
     let hash = HulkFunction::new(HASH_FUNCTION.to_string(), vec![], Some(number.clone()));
@@ -79,12 +75,6 @@ pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
         Some(object.clone()),
     );
 
-    let compare_to = HulkFunction::new(
-        COMPARE_TO_FUNCTION.to_string(),
-        vec![("value".to_string(), Some(object.clone()))],
-        Some(number.clone()),
-    );
-
     context.set_type(object.clone());
     context.set_type(string);
     context.set_type(number);
@@ -92,7 +82,6 @@ pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
 
     context.set_protocol(iterable.clone());
     context.set_protocol(indexable.clone());
-    context.set_protocol(comparable.clone());
 
     HulkType::set_function(&object, to_string);
     HulkType::set_function(&object, hash);
@@ -103,8 +92,6 @@ pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
 
     HulkType::set_function(&indexable, get_index);
     HulkType::set_function(&indexable, set_index);
-
-    HulkType::set_function(&comparable, compare_to);
 
     hulk_pre_defined_range(context);
 }

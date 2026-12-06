@@ -27,10 +27,10 @@ especificación), **contradice** (hay que cambiar el compilador), **parcial** o
 
 ## Pendiente de decidir
 
-- **`Object` sin miembros públicos** (L512): hoy `Object` tiene `toString`,
-  `hash` y `equals`, que la especificación no menciona.
-- **Protocolos `Comparable` e `Indexable`**: no están en la especificación;
-  hoy son predefinidos.
+- **Protocolo `Indexable`**: no está en la especificación; respalda `v[i]` y
+  `v[i] := x`. (`Comparable` se eliminó.)
+- **`Object` mantiene `toString`, `hash` y `equals`** aunque la especificación
+  diga que no tiene miembros públicos (decisión nuestra).
 - **Funciones como valores**: el caso especial que elige el protocolo común de
   dos funciones (duda 12) pertenece a las extensiones de lambdas y functores.
 
