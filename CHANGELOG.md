@@ -29,6 +29,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Optimizer on the CIL, used by the CIL and MIPS backends: copy propagation,
+  constant and branch folding, removal of unreachable code and of dead code
+  with liveness analysis. `hulk cil` prints the optimized CIL.
 - Errors show the line of the source with the span underlined.
 - Mark-sweep garbage collector in the CIL virtual machine and the MIPS
   runtime, at safepoints, with a stress mode that the program suite also runs.

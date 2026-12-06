@@ -319,7 +319,8 @@ impl<'p> Generator<'p> {
                 store(t, cx.slot(dst), "$t0", "$t1");
             }
             InstrKind::Number { dst, value } => {
-                let bits = value.to_bits();
+                // A canonical NaN, so it is never taken for a tag.
+                let bits = if value.is_nan() { 0x7FF8_0000_0000_0000 } else { value.to_bits() };
                 writeln!(t, "        li $t0, {}", bits as u32).unwrap();
                 writeln!(t, "        li $t1, {}", (bits >> 32) as u32).unwrap();
                 store(t, cx.slot(dst), "$t0", "$t1");

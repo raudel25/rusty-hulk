@@ -3,6 +3,7 @@
 
 pub mod ir;
 mod lower;
+mod optimize;
 mod printer;
 mod vm;
 
@@ -10,6 +11,14 @@ use crate::hulk_ast::Span;
 use crate::hulk_backend::{Backend, RuntimeError};
 use crate::hulk_semantic_check::CheckedProgram;
 pub use lower::lower;
+pub use optimize::optimize;
+
+/// The optimized CIL of a program.
+pub fn compile(program: &CheckedProgram) -> ir::Program {
+    let mut cil = lower(program);
+    optimize(&mut cil);
+    cil
+}
 use std::io::Write;
 
 /// Deep recursion needs a bigger stack than the main thread's.
@@ -25,7 +34,7 @@ pub struct CilBackend {
 
 impl Backend for CilBackend {
     fn execute(&self, program: &CheckedProgram, out: &mut (dyn Write + Send)) -> Result<(), RuntimeError> {
-        let cil = lower(program);
+        let cil = compile(program);
 
         std::thread::scope(|s| {
             std::thread::Builder::new()

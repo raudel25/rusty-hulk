@@ -148,7 +148,7 @@ fn check<'a>(program_str: &str, program_ast: &'a Vec<Node>) -> Result<CheckedPro
 pub fn hulk_cil(path: &str) -> bool {
     let result = parse(path).and_then(|(program_str, program_ast)| {
         let checked = check(&program_str, &program_ast)?;
-        print!("{}", hulk_cil::lower(&checked));
+        print!("{}", hulk_cil::compile(&checked));
         Ok(())
     });
 

@@ -64,7 +64,7 @@ impl MipsBackend {
             heap_size: self.heap_size,
             gc_stress: self.gc_stress,
         };
-        codegen::generate(&hulk_cil::lower(program), &options)
+        codegen::generate(&hulk_cil::compile(program), &options)
     }
 }
 

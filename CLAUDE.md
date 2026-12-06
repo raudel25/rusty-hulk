@@ -38,7 +38,7 @@ src/
     semantic_context/           types, functions, variable scopes, builtins
     semantic_visitor/           the visitors (see below)
   hulk_backend/                 Backend trait: executes checked programs
-  hulk_cil/                     CIL: ir, lower (CheckedProgram -> CIL), printer, vm
+  hulk_cil/                     CIL: ir, lower (CheckedProgram -> CIL), optimize, printer, vm
   hulk_mips/                    CIL -> MIPS32 (codegen.rs) and its runtime (runtime.s)
   hulk_backend/math.rs          sin, cos, exp, log, ^, % and number digits, mirrored by runtime.s
   hulk_interpreter/             tree-walking interpreter, reference of the tests
