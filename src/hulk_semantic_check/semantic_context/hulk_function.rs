@@ -87,7 +87,7 @@ impl HulkFunction {
 
         for (i, param) in func_borrowed.args.iter().enumerate() {
             if let Some(param_type) = &param.1 {
-                if !HulkType::is_subtype_of(param_type, &exprs[i]) {
+                if !HulkType::is_subtype_of(&exprs[i], param_type) {
                     return false;
                 }
             } else {

@@ -118,3 +118,31 @@ fn every_type_function_is_collected() {
     assert_eq!(errors.len(), 1);
     assert!(errors[0].contains("Function with name g already declared in type A"));
 }
+
+#[test]
+fn protocol_arguments_are_contravariant() {
+    let code = "
+    type Animal { }
+    type Dog inherits Animal { }
+    protocol Feeder { feed(a: Dog): Object; }
+    type Zoo { feed(a: Animal): Object => 1; }
+    function g(f: Feeder): Feeder => f;
+    if (true) new Zoo() else g(new Zoo());
+    ";
+
+    assert_eq!(main_type(code), Some("Feeder".to_string()));
+}
+
+#[test]
+fn protocol_arguments_are_not_covariant() {
+    let code = "
+    type Animal { }
+    type Dog inherits Animal { }
+    protocol AnyFeeder { feed(a: Animal): Object; }
+    type Picky { feed(a: Dog): Object => 1; }
+    function g(f: AnyFeeder): AnyFeeder => f;
+    if (true) new Picky() else g(new Picky());
+    ";
+
+    assert_eq!(main_type(code), Some("Object".to_string()));
+}
