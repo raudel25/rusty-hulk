@@ -225,7 +225,7 @@ impl HulkType {
     }
 
     pub fn is_subtype_of(type_ref: &HulkTypeRef, other: &HulkTypeRef) -> bool {
-        if Self::get_name(type_ref) == Self::get_name(other) {
+        if Rc::ptr_eq(type_ref, other) {
             return true;
         }
 
@@ -251,24 +251,35 @@ impl HulkType {
     }
 
     pub fn minimum_subtype(a: &HulkTypeRef, b: &HulkTypeRef) -> Option<HulkTypeRef> {
-        todo!()
-    }
+        if Self::is_subtype_of(a, b) {
+            return Some(b.clone());
+        }
 
-    // pub fn minimum_subtype<'b>(a: &HulkTypeRef, b: &HulkTypeRef) -> Option<HulkTypeRef> {
-    //     let ancestors_a = a.borrow().get_ancestors();
-    //     let ancestors_b = b.borrow().get_ancestors();
-    //     for ancestor_a in &ancestors_a {
-    //         for ancestor_b in &ancestors_b {
-    //             if ancestor_a == ancestor_b {
-    //                 return Some(ancestor_a.clone());
-    //             }
-    //         }
-    //     }
-    //
-    //     //TODO: protocols
-    //
-    //     None
-    // }
+        if Self::is_subtype_of(b, a) {
+            return Some(a.clone());
+        }
+
+        let mut ancestor = Self::get_parent(a);
+
+        while let Some(current) = ancestor {
+            if Self::is_subtype_of(b, &current) {
+                return Some(current);
+            }
+
+            ancestor = Self::get_parent(&current);
+        }
+
+        // Types without parents (functions and lambdas) only share protocols.
+        // Pick one only when it is unambiguous.
+        let mut common = Self::get_protocols(a)
+            .into_iter()
+            .filter(|p| Self::is_subtype_of(b, p));
+
+        match (common.next(), common.next()) {
+            (Some(protocol), None) => Some(protocol),
+            _ => None,
+        }
+    }
 
     pub fn detect_father_cycle(
         type_ref: &HulkTypeRef,
@@ -337,17 +348,4 @@ impl HulkType {
 
         true
     }
-
-    // fn get_ancestors(&self) -> Vec<HulkTypeRef> {
-    //     let mut ancestors = vec![];
-    //
-    //     if let Some(ref father_ref) = self.father {
-    //         ancestors.push(father_ref.clone()); // Clonamos el Rc
-    //
-    //         let father_borrow = father_ref.borrow();
-    //         ancestors.extend(father_borrow.get_ancestors());
-    //     }
-    //
-    //     ancestors
-    // }
 }

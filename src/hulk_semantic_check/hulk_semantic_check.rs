@@ -1,6 +1,6 @@
 use crate::hulk_ast::{Node, Span};
 use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::hulk_pre_defined_types;
-use crate::hulk_semantic_check::semantic_context::hulk_type::HulkType;
+use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::sematic_error::SemanticError;
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
 use crate::hulk_semantic_check::semantic_visitor::function_collector::FunctionCollector;
@@ -10,6 +10,12 @@ use crate::hulk_visitor::NodeVisitor;
 use std::collections::HashSet;
 
 pub fn semantic_check(program: &Vec<Node>) -> Result<(), Vec<SemanticError>> {
+    main_type(program).map(|_| ())
+}
+
+/// Runs the semantic check and returns the name of the inferred type of the
+/// main expression, if it could be inferred.
+pub fn main_type(program: &Vec<Node>) -> Result<Option<String>, Vec<SemanticError>> {
     let mut context = TypeCollectorContext::new();
 
     hulk_pre_defined_types(&mut context);
@@ -24,10 +30,10 @@ pub fn semantic_check(program: &Vec<Node>) -> Result<(), Vec<SemanticError>> {
          all_errors.extend(errors);
      }
 
-    inference_type(&mut context, program);
+    let main_type = inference_type(&mut context, program);
 
     if all_errors.is_empty() {
-        Ok(())
+        Ok(main_type.map(|t| HulkType::get_name(&t)))
     } else {
         Err(all_errors)
     }
@@ -82,10 +88,12 @@ fn collect_functions(
     }
 }
 
-fn inference_type(context: &mut TypeCollectorContext, program: &Vec<Node>) {
+fn inference_type(context: &mut TypeCollectorContext, program: &Vec<Node>) -> Option<HulkTypeRef> {
     let mut visitor = TypeInference::new(context);
 
     visitor.visit(program);
+
+    visitor.main_type
 }
 
 fn detect_father_cycle(context: &mut TypeCollectorContext) -> Vec<Vec<String>> {

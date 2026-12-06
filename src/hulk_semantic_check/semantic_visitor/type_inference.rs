@@ -26,6 +26,7 @@ pub struct TypeInference<'a> {
     current_context: VarCollectorContextRef,
     current_type: Option<HulkTypeRef>,
     recollect: bool,
+    pub main_type: Option<HulkTypeRef>,
 }
 
 pub const SYSTEM_TYPE: &str = "system";
@@ -38,6 +39,7 @@ impl<'a> TypeInference<'a> {
             current_context: VarCollectorContext::new(),
             recollect: true,
             current_type: None,
+            main_type: None,
         }
     }
 
@@ -67,11 +69,16 @@ impl<'a> TypeInference<'a> {
             self.visit_node(node);
         }
     }
+
+    fn minimum_subtype_or_object(&self, a: &HulkTypeRef, b: &HulkTypeRef) -> HulkTypeRef {
+        HulkType::minimum_subtype(a, b)
+            .unwrap_or_else(|| self.type_context.get_hulk_type(OBJECT_TYPE).unwrap())
+    }
 }
 
 impl NodeVisitor<()> for TypeInference<'_> {
     fn visit_main(&mut self, expr: &Expr) -> () {
-        self.visit_expr(expr);
+        self.main_type = self.visit_expr(expr);
     }
 
     fn visit_function(&mut self, d: &DecFunc, body: &Expr, _: &Span) -> () {
@@ -158,8 +165,9 @@ impl NodeVisitor<()> for TypeInference<'_> {
         self.current_type = None;
     }
 
-    fn visit_protocol(&mut self, _: &DecProtocol, functions: &Vec<DecFunc>, _: &Span) -> () {
-        todo!()
+    fn visit_protocol(&mut self, _: &DecProtocol, _: &Vec<DecFunc>, _: &Span) -> () {
+        // Protocol functions have no body and their signatures are fully typed,
+        // so there is nothing to infer.
     }
 
     fn visit_error(&mut self) -> () {
@@ -199,17 +207,23 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         }
 
         let mut element_type: Option<HulkTypeRef> = None;
+        let mut unknown = false;
 
         for element in elements {
-            if element_type.is_none() {
-                continue;
-            }
-            if let Some(value) = self.visit_expr(element) {
-                element_type = HulkType::minimum_subtype(&element_type.unwrap(), &value);
+            match (self.visit_expr(element), &element_type) {
+                (Some(value), None) => element_type = Some(value),
+                (Some(value), Some(current)) => {
+                    element_type = Some(self.minimum_subtype_or_object(current, &value))
+                }
+                (None, _) => unknown = true,
             }
         }
 
-        element_type
+        if unknown {
+            return None;
+        }
+
+        element_type.map(|element_type| create_vector(self.type_context, element_type))
     }
 
     fn visit_binary(
@@ -339,7 +353,7 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
 
         if let Some(then_type) = then_type {
             if let Some(els_type) = els_type {
-                return HulkType::minimum_subtype(&then_type, &els_type);
+                return Some(self.minimum_subtype_or_object(&then_type, &els_type));
             }
         }
 

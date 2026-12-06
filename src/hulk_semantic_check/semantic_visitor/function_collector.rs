@@ -1,5 +1,6 @@
-use crate::hulk_ast::DecFunc;
+use crate::hulk_ast::{DecFunc, DecVar};
 use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
+use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::OBJECT_TYPE;
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
 use crate::hulk_semantic_check::semantic_visitor::type_inference::NEW_FUNCTION;
@@ -28,7 +29,7 @@ impl<'a> FunctionCollector<'a> {
             if HulkType::has_function(current_type, d.name().as_str()) {
                 self.errors.push(SemanticError::new(
                     format!(
-                        "Function with name {} declared outside of a {} {}",
+                        "Function with name {} already declared in {} {}",
                         d.name(),
                         if HulkType::is_protocol(current_type) {
                             "protocol"
@@ -39,8 +40,12 @@ impl<'a> FunctionCollector<'a> {
                     ),
                     d.span().clone(),
                 ));
+                ok = false;
             }
-            ok = false;
+
+            if HulkType::is_protocol(current_type) && !self.check_protocol_dec_func(d) {
+                ok = false;
+            }
         } else {
             if self.context.has_function(d.name().as_str()) {
                 self.errors.push(SemanticError::new(
@@ -93,6 +98,34 @@ impl<'a> FunctionCollector<'a> {
         }
         ok
     }
+
+    fn check_protocol_dec_func(&mut self, d: &DecFunc) -> bool {
+        let mut ok = true;
+
+        if let DecFunc::NoType { name, span, .. } = d {
+            self.errors.push(SemanticError::new(
+                format!("Protocol function {} must declare its return type", name),
+                span.clone(),
+            ));
+            ok = false;
+        }
+
+        for arg in d.args() {
+            if let DecVar::NoType { name, span } = arg {
+                self.errors.push(SemanticError::new(
+                    format!(
+                        "Argument {} of protocol function {} must declare its type",
+                        name,
+                        d.name()
+                    ),
+                    span.clone(),
+                ));
+                ok = false;
+            }
+        }
+
+        ok
+    }
 }
 
 impl<'a> NodeVisitor<bool> for FunctionCollector<'a> {
@@ -136,30 +169,35 @@ impl<'a> NodeVisitor<bool> for FunctionCollector<'a> {
         let f = HulkFunction::new(NEW_FUNCTION.to_string(), vec![], Some(current_type.clone()));
         HulkType::set_new_function(&current_type, f);
 
-        functions.iter().for_each(|f| ok = ok && self.visit_node(f));
+        for f in functions {
+            ok = self.visit_node(f) && ok;
+        }
 
-        ok = ok
-            && match d {
-                crate::hulk_ast::DecType::WithInherits {
-                    inherits_name,
-                    span,
-                    ..
-                } => {
-                    let parent = self.context.get_type(inherits_name);
+        ok = match d {
+            crate::hulk_ast::DecType::WithInherits {
+                inherits_name,
+                span,
+                ..
+            } => {
+                let parent = self.context.get_type(inherits_name);
 
-                    if let Some(parent) = parent {
-                        HulkType::set_parent(&self.current_type.clone().unwrap(), parent);
-                        true
-                    } else {
-                        self.errors.push(SemanticError::new(
-                            format!("Type with name '{}' does not exist", inherits_name),
-                            span.clone(),
-                        ));
-                        false
-                    }
+                if let Some(parent) = parent {
+                    HulkType::set_parent(&self.current_type.clone().unwrap(), parent);
+                    true
+                } else {
+                    self.errors.push(SemanticError::new(
+                        format!("Type with name '{}' does not exist", inherits_name),
+                        span.clone(),
+                    ));
+                    false
                 }
-                crate::hulk_ast::DecType::NoInherits { .. } => true,
-            };
+            }
+            crate::hulk_ast::DecType::NoInherits { .. } => {
+                let object = self.context.get_type(OBJECT_TYPE).unwrap();
+                HulkType::set_parent(&current_type, object);
+                true
+            }
+        } && ok;
 
         self.current_type = None;
 
@@ -178,30 +216,29 @@ impl<'a> NodeVisitor<bool> for FunctionCollector<'a> {
 
         self.current_type = self.context.get_protocol(&name);
 
-        functions
-            .iter()
-            .for_each(|f| ok = ok && self.visit_dec_func(f));
+        for f in functions {
+            ok = self.visit_dec_func(f) && ok;
+        }
 
-        ok = ok
-            && match d {
-                crate::hulk_ast::DecProtocol::WithExtends {
-                    extends_name, span, ..
-                } => {
-                    let parent = self.context.get_protocol(extends_name);
+        ok = match d {
+            crate::hulk_ast::DecProtocol::WithExtends {
+                extends_name, span, ..
+            } => {
+                let parent = self.context.get_protocol(extends_name);
 
-                    return if let Some(parent) = parent {
-                        HulkType::set_parent(&self.current_type.clone().unwrap(), parent);
-                        true
-                    } else {
-                        self.errors.push(SemanticError::new(
-                            format!("Protocol with name '{}' does not exist", extends_name),
-                            span.clone(),
-                        ));
-                        false
-                    };
+                if let Some(parent) = parent {
+                    HulkType::set_parent(&self.current_type.clone().unwrap(), parent);
+                    true
+                } else {
+                    self.errors.push(SemanticError::new(
+                        format!("Protocol with name '{}' does not exist", extends_name),
+                        span.clone(),
+                    ));
+                    false
                 }
-                crate::hulk_ast::DecProtocol::NoExtends { .. } => true,
-            };
+            }
+            crate::hulk_ast::DecProtocol::NoExtends { .. } => true,
+        } && ok;
 
         self.current_type = None;
 

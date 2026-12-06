@@ -1,0 +1,120 @@
+use rusty_hulk::{hulk_parser, hulk_semantic_check};
+
+const ANIMALS: &str = "
+    type Animal { speak(): String => \"...\"; }
+    type Dog inherits Animal { speak(): String => \"woof\"; }
+    type Cat inherits Animal { speak(): String => \"meow\"; }
+";
+
+fn main_type(code: &str) -> Option<String> {
+    let program = hulk_parser::parse_input(code).expect("parser errors");
+
+    hulk_semantic_check::main_type(&program).expect("semantic errors")
+}
+
+fn semantic_errors(code: &str) -> Vec<String> {
+    let program = hulk_parser::parse_input(code).expect("parser errors");
+
+    match hulk_semantic_check::main_type(&program) {
+        Ok(_) => vec![],
+        Err(errors) => errors.into_iter().map(|e| e.message).collect(),
+    }
+}
+
+#[test]
+fn if_else_same_type() {
+    assert_eq!(main_type("if (true) 1 else 2;"), Some("Number".to_string()));
+}
+
+#[test]
+fn if_else_sibling_types() {
+    let code = format!("{} if (true) new Dog() else new Cat();", ANIMALS);
+
+    assert_eq!(main_type(&code), Some("Animal".to_string()));
+}
+
+#[test]
+fn if_else_subtype() {
+    let code = format!("{} if (true) new Dog() else new Animal();", ANIMALS);
+
+    assert_eq!(main_type(&code), Some("Animal".to_string()));
+}
+
+#[test]
+fn if_else_unrelated_types() {
+    let code = format!("{} if (true) new Dog() else 1;", ANIMALS);
+
+    assert_eq!(main_type(&code), Some("Object".to_string()));
+}
+
+#[test]
+fn vector_of_numbers() {
+    assert_eq!(main_type("[1, 2, 3];"), Some("Number[]".to_string()));
+}
+
+#[test]
+fn vector_of_sibling_types() {
+    let code = format!("{} [new Dog(), new Cat()];", ANIMALS);
+
+    assert_eq!(main_type(&code), Some("Animal[]".to_string()));
+}
+
+#[test]
+fn if_else_unrelated_vectors() {
+    let code = format!("{} if (true) [1, 2] else [new Dog()];", ANIMALS);
+
+    assert_eq!(main_type(&code), Some("Object".to_string()));
+}
+
+#[test]
+fn if_else_lambdas_same_signature() {
+    let code = "if (true) (x: Number) => x else (y: Number) => y + 1;";
+
+    assert_eq!(main_type(code), Some("(Number)->Number".to_string()));
+}
+
+#[test]
+fn if_else_lambdas_different_signature() {
+    let code = "if (true) (x: Number) => x else (s: String) => s;";
+
+    assert_eq!(main_type(code), Some("Object".to_string()));
+}
+
+#[test]
+fn protocol_with_several_functions() {
+    let code = "
+    protocol Hashable { hash(): Number; equals(other: Object): Boolean; }
+    protocol Named extends Hashable { name(): String; }
+    function f(x: Number): Number => x + 1;
+    f(1);
+    ";
+
+    assert!(semantic_errors(code).is_empty());
+}
+
+#[test]
+fn protocol_function_without_types() {
+    let code = "
+    protocol Bad { foo(x); bar(): Number; }
+    1;
+    ";
+
+    let errors = semantic_errors(code);
+
+    assert_eq!(errors.len(), 2);
+    assert!(errors[0].contains("must declare its return type"));
+    assert!(errors[1].contains("Argument x"));
+}
+
+#[test]
+fn every_type_function_is_collected() {
+    let code = "
+    type A { f(): Number => 1; g(): Number => 2; g(): Number => 3; }
+    1;
+    ";
+
+    let errors = semantic_errors(code);
+
+    assert_eq!(errors.len(), 1);
+    assert!(errors[0].contains("Function with name g already declared in type A"));
+}
