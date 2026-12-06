@@ -279,6 +279,21 @@ mod tests {
     }
 
     #[test]
+    fn range_implements_iterable() {
+        let mut context = TypeCollectorContext::new();
+        hulk_pre_defined_types(&mut context);
+
+        let range = context.get_type("Range").unwrap();
+        let iterable = context.get_hulk_type("Iterable").unwrap();
+        let number_iterable = context.get_hulk_type("Number*").unwrap();
+
+        // Without collecting protocols structurally.
+        assert!(HulkType::has_protocol(&range, "Iterable"));
+        assert!(HulkType::is_subtype_of(&range, &iterable));
+        assert!(HulkType::is_subtype_of(&range, &number_iterable));
+    }
+
+    #[test]
     fn constructor_arguments_in_order() {
         let context = context_for("type Point(x: Number, y: String) { } 1;");
 

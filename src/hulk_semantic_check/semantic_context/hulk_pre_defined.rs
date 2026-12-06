@@ -160,8 +160,14 @@ fn hulk_pre_defined_range(context: &mut TypeCollectorContext) {
     );
     HulkType::set_function(
         &range,
-        HulkFunction::new(CURRENT_FUNCTION.to_string(), vec![], Some(number)),
+        HulkFunction::new(CURRENT_FUNCTION.to_string(), vec![], Some(number.clone())),
     );
+
+    // Range implements Iterable, and Number* (its current() is a Number).
+    let iterable = context.get_hulk_type(ITERABLE_PROTOCOL).unwrap();
+    HulkType::set_protocol(&range, iterable);
+    let number_iterable = create_iterable(context, number);
+    HulkType::set_protocol(&range, number_iterable);
 
     context.set_type(range);
 }
@@ -170,9 +176,6 @@ pub fn hulk_pre_defined_functions(context: &mut TypeCollectorContext) {
     let object = context.get_hulk_type(OBJECT_TYPE).unwrap();
     let number = context.get_hulk_type(NUMBER_TYPE).unwrap();
     let range = context.get_hulk_type(RANGE_TYPE).unwrap();
-
-    // Number* exists from the start, so Range is known to implement it.
-    create_iterable(context, number.clone());
 
     let unary_number = |name: &'static str| {
         (
