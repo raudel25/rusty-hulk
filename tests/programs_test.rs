@@ -29,7 +29,14 @@ fn backends() -> Vec<(&'static str, Box<dyn Backend>)> {
         ];
 
     if spim_available() {
-        backends.push(("mips", Box::new(MipsBackend)));
+        backends.push(("mips", Box::new(MipsBackend::default())));
+        backends.push((
+            "mips-gc-stress",
+            Box::new(MipsBackend {
+                heap_size: 4 << 20,
+                gc_stress: true,
+            }),
+        ));
     } else {
         eprintln!("spim is not installed: skipping the MIPS backend");
     }

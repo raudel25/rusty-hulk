@@ -1,0 +1,31 @@
+// Lots of garbage while a list stays alive: the collector must free the
+// garbage and keep the list.
+type Node(value: Number, next: Object) {
+    value = value;
+    next = next;
+    value(): Number => self.value;
+    next(): Object => self.next;
+}
+
+type Tag(n: Number) {
+    n = n;
+    toString(): String => "<" @ self.n @ ">";
+}
+
+function sum(node: Object): Number =>
+    if (node is Node) (node as Node).value() + sum((node as Node).next()) else 0;
+
+let list: Object = 0, garbage = 0 in {
+    for (i in range(0, 300)) {
+        list := new Node(i, list);
+        // Garbage: strings, objects, vectors and closures.
+        let s = "x" @ i @ "y", v = [i, i + 1, s], f = () => s @ i, t = new Tag(i),
+            text = f() @ t.toString() in
+            garbage := garbage + v.size();
+    };
+    print(sum(list));
+    print(garbage);
+    // toString of objects inside vectors, while the collector runs.
+    print([new Tag(1), new Tag(2), new Tag(3)]);
+    print(new Tag(4).toString() @@ new Tag(5).toString());
+};

@@ -46,7 +46,7 @@ fn backend(name: &str) -> Option<Box<dyn Backend>> {
     match name {
         "cil" => Some(Box::new(CilBackend::default())),
         "interpreter" => Some(Box::new(Interpreter)),
-        "mips" => Some(Box::new(MipsBackend)),
+        "mips" => Some(Box::new(MipsBackend::default())),
         _ => None,
     }
 }

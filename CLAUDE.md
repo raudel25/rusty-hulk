@@ -49,6 +49,7 @@ tests/
   programs_test.rs              runs tests/programs with every Backend
   programs/                     name.hulk + name.out (output) / name.err (runtime error)
   cil_test.rs                   snapshots of the CIL text
+  mips_test.rs                  the MIPS collector frees memory (small heap)
 docs/LANGUAGE.md                the HULK dialect implemented, and its decisions
 ```
 
@@ -91,6 +92,22 @@ The MIPS backend needs SPIM: `brew install spim`. Without it, the program
 suite skips MIPS. `src/hulk_backend/math.rs` and the math of
 `src/hulk_mips/runtime.s` must do the same operations in the same order, so
 every backend prints the same digits; change them together.
+
+## Garbage collector
+
+The CIL virtual machine and the MIPS runtime collect garbage with mark-sweep
+at safepoints (see "Memory" in `docs/LANGUAGE.md`). The rules that keep it
+correct:
+
+- In the virtual machine, every live `Word` must be in a `Frame` at a
+  safepoint; natives never collect.
+- In `runtime.s`, the stack stays 8-aligned (frames of multiples of 8), and a
+  function that calls HULK code (toString through the dispatch) keeps a tagged
+  copy of the pointers it needs afterwards in an 8-aligned slot of its frame.
+  Raw blocks (the elements of a vector) are allocated with `rt_alloc_raw`.
+- The `cil-gc-stress` and `mips-gc-stress` backends of the program suite
+  catch missing roots. To check that a test catches a bug, break the
+  collector on purpose and see it fail.
 
 ## Conventions
 

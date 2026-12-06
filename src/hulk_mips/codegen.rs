@@ -80,9 +80,20 @@ fn type_label(name: &str) -> String {
     format!("ht{}", &mangle(name)[1..])
 }
 
-pub fn generate(program: &Program) -> String {
+/// Options of the generated program.
+pub struct Options {
+    /// Bytes of the arena of the heap.
+    pub heap_size: usize,
+    /// Collect at every safepoint after an allocation.
+    pub gc_stress: bool,
+}
+
+pub fn generate(program: &Program, options: &Options) -> String {
     let mut generator = Generator::new(program);
     generator.text.push_str("        .text\n");
+    writeln!(generator.data, "        .data").unwrap();
+    writeln!(generator.data, "rt_heap_size: .word {}", options.heap_size).unwrap();
+    writeln!(generator.data, "rt_gc_stress: .word {}", options.gc_stress as u32).unwrap();
     generator.data();
     for function in &program.functions {
         generator.function(function);
@@ -272,6 +283,11 @@ impl<'p> Generator<'p> {
         if !f.locals.is_empty() {
             writeln!(t, "        addiu $sp, $sp, -{}", 8 * f.locals.len()).unwrap();
         }
+        // Clear the tags of the locals, so old values left in the stack are
+        // not taken for roots by the garbage collector.
+        for k in 0..f.locals.len() {
+            writeln!(t, "        sw $zero, {}($fp)", -8 * (k as i32 + 1) + 4).unwrap();
+        }
         writeln!(t, "        jal rt_enter").unwrap();
 
         let mut pending = 0;
@@ -347,7 +363,15 @@ impl<'p> Generator<'p> {
                 writeln!(t, "        jal rt_same").unwrap();
                 store_boolean(t, cx.slot(dst), "$v0");
             }
-            InstrKind::Label(label) => writeln!(t, "{}_{}:", cx.name, label).unwrap(),
+            InstrKind::Label(label) => {
+                // A safepoint: loops start at labels, and between two
+                // instructions every live value is in the frame.
+                writeln!(t, "{}_{}:", cx.name, label).unwrap();
+                writeln!(t, "        lw $t0, rt_gc_pending").unwrap();
+                writeln!(t, "        beqz $t0, {}_{}_go", cx.name, label).unwrap();
+                writeln!(t, "        jal rt_collect").unwrap();
+                writeln!(t, "{}_{}_go:", cx.name, label).unwrap();
+            }
             InstrKind::Goto(label) => writeln!(t, "        j {}_{}", cx.name, label).unwrap(),
             InstrKind::IfGoto { cond, label } => {
                 load(t, cx.slot(cond), "$a0", "$a1");

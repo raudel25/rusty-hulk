@@ -16,12 +16,36 @@
 # Helpers (rt_*) take their arguments in $a0-$a3 and $f12/$f14 and return in
 # $v0/$v1 or $f0. Natives called from HULK code (h_*) use the HULK convention:
 # arguments on the stack, the word returned in $v0/$v1.
+#
+# Memory is managed by a mark-sweep garbage collector. The heap is an arena
+# of blocks, each with an 8-byte header before the object: [size | flags],
+# with the flags FREE, MARKED and RAW (a block without a type descriptor, like
+# the elements of a vector). A bitmap records where blocks start.
+#
+# Allocating never collects: past a threshold it sets rt_gc_pending, and the
+# collection happens at the next safepoint (the entry of a function or a
+# label of the generated code), where every live value is in the stack. The
+# roots are the 8-aligned words of the stack whose high half is the pointer
+# tag and whose low half is the start of a block in use. So the stack must
+# stay 8-aligned, and a runtime function that calls HULK code (toString)
+# must keep, in an 8-aligned slot of its frame, a tagged copy of every
+# pointer it needs afterwards.
 
         .data
         .align 3
 rt_span_start:  .word 0
 rt_span_end:    .word 0
 rt_depth:       .word 0
+rt_stack_base:  .word 0
+rt_heap_start:  .word 0
+rt_heap_top:    .word 0
+rt_heap_end:    .word 0
+rt_bitmap:      .word 0
+rt_free_list:   .word 0
+rt_allocated:   .word 0
+rt_threshold:   .word 0
+rt_min_threshold: .word 0
+rt_gc_pending:  .word 0
 rt_seed:        .word 2463534242
 rt_numbuf:      .space 64
 rt_tmpdigits:   .space 32
@@ -39,6 +63,7 @@ rt_msg_index:           .asciiz "Index "
 rt_msg_out_of_range:    .asciiz " out of range for vector of size "
 rt_msg_integer:         .asciiz "Index must be an integer, got "
 rt_msg_cannot_index:    .asciiz "Cannot index "
+rt_msg_memory:          .asciiz "Out of memory"
 rt_name_number:         .asciiz "Number"
 rt_name_boolean:        .asciiz "Boolean"
 rt_name_null:           .asciiz "Null"
@@ -72,6 +97,39 @@ rt_str_space:    .word ht_String, 1
         .text
         .globl main
 main:
+        # An 8-aligned stack, whose base ends the scan for roots.
+        li $t0, -8
+        and $sp, $sp, $t0
+        sw $sp, rt_stack_base
+        # The arena of the heap, and its bitmap of block starts (1 bit for
+        # every 8 bytes). Fresh memory from sbrk is zero.
+        lw $a0, rt_heap_size
+        addiu $a0, $a0, 8
+        li $v0, 9
+        syscall
+        addiu $v0, $v0, 7
+        li $t0, -8
+        and $v0, $v0, $t0
+        sw $v0, rt_heap_start
+        sw $v0, rt_heap_top
+        lw $t1, rt_heap_size
+        addu $t1, $v0, $t1
+        sw $t1, rt_heap_end
+        lw $a0, rt_heap_size
+        srl $a0, $a0, 6
+        addiu $a0, $a0, 8
+        li $v0, 9
+        syscall
+        sw $v0, rt_bitmap
+        # Collect after min(1 MB, heap / 4) bytes.
+        lw $t0, rt_heap_size
+        srl $t0, $t0, 2
+        li $t1, 1048576
+        ble $t0, $t1, main_threshold
+        move $t0, $t1
+main_threshold:
+        sw $t0, rt_min_threshold
+        sw $t0, rt_threshold
         jal h__Sentry
         li $v0, 10
         syscall
@@ -85,6 +143,15 @@ rt_enter:
         sw $t0, rt_depth
         li $t1, 10000
         bgt $t0, $t1, rt_error_stack
+        # A safepoint: the arguments are in the stack.
+        lw $t0, rt_gc_pending
+        beqz $t0, rt_enter_done
+        addiu $sp, $sp, -8
+        sw $ra, 0($sp)
+        jal rt_collect
+        lw $ra, 0($sp)
+        addiu $sp, $sp, 8
+rt_enter_done:
         jr $ra
 
 # Keeps $v0/$v1, the value being returned.
@@ -424,13 +491,339 @@ rt_dispatch_missing:
 
 # ---------------------------------------------------------------- memory
 
-# $a0: a size in bytes. Returns 8-byte aligned memory in $v0.
+# Block flags.
+#   1 FREE, 2 MARKED, 4 RAW
+
+# $a0: a size in bytes. Returns in $v0 an object of that size, 8-aligned.
 rt_alloc:
-        addiu $a0, $a0, 7
+        li $a1, 0
+        j rt_alloc_block
+
+# $a0: a size in bytes. Returns raw memory, which the collector does not take
+# for an object: it is only reached through the object that owns it.
+rt_alloc_raw:
+        li $a1, 4
+
+# $a0: the size, $a1: the flags of the block. Takes the first free block that
+# fits, splitting it if 16 bytes or more are left, or else the top of the heap.
+rt_alloc_block:
+        addiu $a0, $a0, 15
         li $t0, -8
         and $a0, $a0, $t0
-        li $v0, 9
-        syscall
+        # Count it, and ask for a collection past the threshold.
+        lw $t0, rt_allocated
+        addu $t0, $t0, $a0
+        sw $t0, rt_allocated
+        lw $t1, rt_threshold
+        lw $t2, rt_gc_stress
+        or $t2, $t2, $zero
+        bnez $t2, rt_alloc_pending
+        blt $t0, $t1, rt_alloc_search
+rt_alloc_pending:
+        li $t0, 1
+        sw $t0, rt_gc_pending
+rt_alloc_search:
+        # $t3: where the link to the current block is; $t4: the block.
+        la $t3, rt_free_list
+        lw $t4, 0($t3)
+rt_alloc_next:
+        beqz $t4, rt_alloc_top
+        lw $t5, 0($t4)
+        bge $t5, $a0, rt_alloc_found
+        addiu $t3, $t4, 8
+        lw $t4, 8($t4)
+        j rt_alloc_next
+rt_alloc_found:
+        lw $t6, 8($t4)
+        subu $t7, $t5, $a0
+        li $t0, 16
+        blt $t7, $t0, rt_alloc_whole
+        # Split: the rest is a new free block in the place of this one.
+        addu $t0, $t4, $a0
+        sw $t7, 0($t0)
+        li $t1, 1
+        sw $t1, 4($t0)
+        sw $t6, 8($t0)
+        sw $t0, 0($t3)
+        move $t5, $a0
+        move $a2, $t0
+        move $t8, $ra
+        jal rt_bitmap_set
+        move $ra, $t8
+        j rt_alloc_use
+rt_alloc_whole:
+        sw $t6, 0($t3)
+rt_alloc_use:
+        sw $t5, 0($t4)
+        sw $a1, 4($t4)
+        addiu $v0, $t4, 8
+        jr $ra
+rt_alloc_top:
+        lw $t4, rt_heap_top
+        addu $t0, $t4, $a0
+        lw $t1, rt_heap_end
+        bgt $t0, $t1, rt_error_memory
+        sw $t0, rt_heap_top
+        sw $a0, 0($t4)
+        sw $a1, 4($t4)
+        move $a2, $t4
+        move $t8, $ra
+        jal rt_bitmap_set
+        move $ra, $t8
+        addiu $v0, $t4, 8
+        jr $ra
+
+# $a2: a block. Records that a block starts there. Uses $t0-$t2, $t9.
+rt_bitmap_set:
+        lw $t0, rt_heap_start
+        subu $t0, $a2, $t0
+        srl $t0, $t0, 3
+        srl $t1, $t0, 3
+        lw $t9, rt_bitmap
+        addu $t1, $t1, $t9
+        andi $t0, $t0, 7
+        li $t2, 1
+        sllv $t2, $t2, $t0
+        lbu $t0, 0($t1)
+        or $t0, $t0, $t2
+        sb $t0, 0($t1)
+        jr $ra
+
+# $a2: a block. Forgets that a block starts there.
+rt_bitmap_clear:
+        lw $t0, rt_heap_start
+        subu $t0, $a2, $t0
+        srl $t0, $t0, 3
+        srl $t1, $t0, 3
+        lw $t9, rt_bitmap
+        addu $t1, $t1, $t9
+        andi $t0, $t0, 7
+        li $t2, 1
+        sllv $t2, $t2, $t0
+        nor $t2, $t2, $zero
+        lbu $t0, 0($t1)
+        and $t0, $t0, $t2
+        sb $t0, 0($t1)
+        jr $ra
+
+# $a0: an address. Returns in $v0 the block of the object it points to, or 0
+# if it is not an object in use: outside the heap, not the start of a block,
+# free or raw.
+rt_object_block:
+        li $v0, 0
+        lw $t0, rt_heap_start
+        addiu $t0, $t0, 8
+        blt $a0, $t0, rt_object_block_done
+        lw $t0, rt_heap_top
+        bge $a0, $t0, rt_object_block_done
+        andi $t0, $a0, 7
+        bnez $t0, rt_object_block_done
+        addiu $t3, $a0, -8
+        lw $t0, rt_heap_start
+        subu $t0, $t3, $t0
+        srl $t0, $t0, 3
+        srl $t1, $t0, 3
+        lw $t9, rt_bitmap
+        addu $t1, $t1, $t9
+        lbu $t1, 0($t1)
+        andi $t0, $t0, 7
+        srlv $t1, $t1, $t0
+        andi $t1, $t1, 1
+        beqz $t1, rt_object_block_done
+        lw $t0, 4($t3)
+        andi $t0, $t0, 5
+        bnez $t0, rt_object_block_done
+        move $v0, $t3
+rt_object_block_done:
+        jr $ra
+
+rt_error_memory:
+        jal rt_error_begin
+        la $a0, rt_msg_memory
+        jal rt_print_cstr
+        j rt_error_end
+
+# ---------------------------------------------------------------- collector
+
+# Mark and sweep. Called at safepoints only; keeps $fp and $sp.
+rt_collect:
+        # The registers saved here may hold raw pointers of the callers: the
+        # slot next to them is cleared so they never look like a root.
+        addiu $sp, $sp, -16
+        sw $ra, 0($sp)
+        sw $s0, 4($sp)
+        sw $s1, 8($sp)
+        sw $zero, 12($sp)
+        # The roots: every 8-aligned word of the stack.
+        move $s0, $sp
+        lw $s1, rt_stack_base
+rt_collect_roots:
+        bge $s0, $s1, rt_collect_sweep
+        lw $a0, 0($s0)
+        lw $t0, 4($s0)
+        li $t1, 0xFFFA0000
+        bne $t0, $t1, rt_collect_next_root
+        jal rt_mark
+rt_collect_next_root:
+        addiu $s0, $s0, 8
+        j rt_collect_roots
+rt_collect_sweep:
+        jal rt_sweep
+        sw $zero, rt_allocated
+        sw $zero, rt_gc_pending
+        lw $ra, 0($sp)
+        lw $s0, 4($sp)
+        lw $s1, 8($sp)
+        addiu $sp, $sp, 16
+        jr $ra
+
+# $a0: an address. Marks the object there, if it is one, and everything it
+# reaches, with a work list in the stack below $sp.
+rt_mark:
+        addiu $sp, $sp, -16
+        sw $ra, 0($sp)
+        sw $s2, 4($sp)
+        sw $s3, 8($sp)
+        move $s2, $sp
+        addiu $sp, $sp, -8
+        sw $a0, 0($sp)
+rt_mark_loop:
+        beq $sp, $s2, rt_mark_done
+        lw $a0, 0($sp)
+        addiu $sp, $sp, 8
+        jal rt_object_block
+        beqz $v0, rt_mark_loop
+        lw $t0, 4($v0)
+        andi $t1, $t0, 2
+        bnez $t1, rt_mark_loop
+        ori $t0, $t0, 2
+        sw $t0, 4($v0)
+        # The children, by the kind of the type: objects and functions have
+        # attributes, vectors their elements, strings nothing.
+        addiu $s3, $v0, 8
+        lw $t0, 0($s3)
+        lw $t1, 4($t0)
+        li $t2, 2
+        beq $t1, $t2, rt_mark_loop
+        li $t2, 3
+        beq $t1, $t2, rt_mark_vector
+        lw $t2, 8($t0)
+        addiu $t3, $s3, 8
+        j rt_mark_words
+rt_mark_vector:
+        # The block of the elements is marked here: nothing else reaches it.
+        lw $t3, 16($s3)
+        lw $t0, -4($t3)
+        ori $t0, $t0, 2
+        sw $t0, -4($t3)
+        lw $t2, 4($s3)
+rt_mark_words:
+        # $t3: the first of $t2 words; push the ones that are pointers.
+        beqz $t2, rt_mark_loop
+        lw $t4, 4($t3)
+        li $t5, 0xFFFA0000
+        bne $t4, $t5, rt_mark_skip
+        lw $t4, 0($t3)
+        addiu $sp, $sp, -8
+        sw $t4, 0($sp)
+rt_mark_skip:
+        addiu $t3, $t3, 8
+        addiu $t2, $t2, -1
+        j rt_mark_words
+rt_mark_done:
+        lw $ra, 0($sp)
+        lw $s2, 4($sp)
+        lw $s3, 8($sp)
+        addiu $sp, $sp, 16
+        jr $ra
+
+# Frees the blocks that are not marked, joins the free blocks that are next
+# to each other and rebuilds the free list. The next collection comes after
+# allocating as much as is still in use (at least the minimum), but no more
+# than half of the free space, so it comes before the heap runs out.
+rt_sweep:
+        addiu $sp, $sp, -24
+        sw $ra, 0($sp)
+        sw $s0, 4($sp)
+        sw $s1, 8($sp)
+        sw $s2, 12($sp)
+        sw $s3, 16($sp)
+        lw $s0, rt_heap_start
+        lw $s1, rt_heap_top
+        # $s2: the free block being extended, $s3: the bytes in use.
+        li $s2, 0
+        li $s3, 0
+        sw $zero, rt_free_list
+rt_sweep_loop:
+        bge $s0, $s1, rt_sweep_done
+        lw $t0, 0($s0)
+        lw $t1, 4($s0)
+        andi $t2, $t1, 1
+        bnez $t2, rt_sweep_free
+        andi $t2, $t1, 2
+        beqz $t2, rt_sweep_free
+        # In use: clear the mark.
+        andi $t1, $t1, 0xFFFD
+        sw $t1, 4($s0)
+        addu $s3, $s3, $t0
+        li $s2, 0
+        addu $s0, $s0, $t0
+        j rt_sweep_loop
+rt_sweep_free:
+        # In stress mode the freed memory is poisoned, so a pointer the
+        # collector missed reads garbage instead of the old contents.
+        lw $t2, rt_gc_stress
+        beqz $t2, rt_sweep_join
+        addiu $t2, $s0, 8
+        addu $t3, $s0, $t0
+        li $t4, 0xDEADBEEF
+rt_sweep_poison:
+        bge $t2, $t3, rt_sweep_join
+        sw $t4, 0($t2)
+        addiu $t2, $t2, 4
+        j rt_sweep_poison
+rt_sweep_join:
+        beqz $s2, rt_sweep_new_free
+        # Join it to the free block before it.
+        lw $t2, 0($s2)
+        addu $t2, $t2, $t0
+        sw $t2, 0($s2)
+        move $a2, $s0
+        addu $s0, $s0, $t0
+        jal rt_bitmap_clear
+        j rt_sweep_loop
+rt_sweep_new_free:
+        li $t1, 1
+        sw $t1, 4($s0)
+        lw $t2, rt_free_list
+        sw $t2, 8($s0)
+        sw $s0, rt_free_list
+        move $s2, $s0
+        addu $s0, $s0, $t0
+        j rt_sweep_loop
+rt_sweep_done:
+        lw $t0, rt_min_threshold
+        bge $s3, $t0, rt_sweep_cap
+        move $t0, $s3
+        lw $t0, rt_min_threshold
+        j rt_sweep_threshold
+rt_sweep_cap:
+        move $t0, $s3
+rt_sweep_threshold:
+        # At most half of the free space.
+        lw $t1, rt_heap_size
+        subu $t1, $t1, $s3
+        srl $t1, $t1, 1
+        ble $t0, $t1, rt_sweep_store
+        move $t0, $t1
+rt_sweep_store:
+        sw $t0, rt_threshold
+        lw $ra, 0($sp)
+        lw $s0, 4($sp)
+        lw $s1, 8($sp)
+        lw $s2, 12($sp)
+        lw $s3, 16($sp)
+        addiu $sp, $sp, 24
         jr $ra
 
 # $a0: a type descriptor. Returns a new object with null attributes.
@@ -483,7 +876,7 @@ rt_new_vector_capacity:
         li $t1, -1
         sw $t1, 12($s2)
         sll $a0, $t0, 3
-        jal rt_alloc
+        jal rt_alloc_raw
         sw $v0, 16($s2)
         move $t0, $s1
         move $t1, $v0
@@ -590,7 +983,7 @@ rt_index_out_of_range:
 
 # $a0: a C string. Returns a new string with its bytes.
 rt_string_from_cstr:
-        addiu $sp, $sp, -12
+        addiu $sp, $sp, -16
         sw $ra, 0($sp)
         sw $s0, 4($sp)
         sw $s1, 8($sp)
@@ -621,7 +1014,7 @@ rt_string_from_cstr_done:
         lw $ra, 0($sp)
         lw $s0, 4($sp)
         lw $s1, 8($sp)
-        addiu $sp, $sp, 12
+        addiu $sp, $sp, 16
         jr $ra
 
 # $a0, $a1: two strings. Returns a new string with both.
@@ -728,12 +1121,19 @@ rt_to_string_done:
         jr $ra
 
 # $a0: a vector. Returns "[a, b, ...]" with the text of its elements.
+# The vector and the text so far are kept as tagged roots at 16 and 24, since
+# the toString() of the elements may collect.
 rt_vector_to_string:
-        addiu $sp, $sp, -20
+        addiu $sp, $sp, -32
         sw $ra, 0($sp)
         sw $s0, 4($sp)
         sw $s1, 8($sp)
         sw $s2, 12($sp)
+        li $t0, 0xFFFA0000
+        sw $a0, 16($sp)
+        sw $t0, 20($sp)
+        sw $zero, 24($sp)
+        sw $zero, 28($sp)
         move $s0, $a0
         la $s1, rt_str_open
         li $s2, 0
@@ -745,6 +1145,9 @@ rt_vector_to_string_loop:
         la $a1, rt_str_comma
         jal rt_concat
         move $s1, $v0
+        li $t0, 0xFFFA0000
+        sw $s1, 24($sp)
+        sw $t0, 28($sp)
 rt_vector_to_string_item:
         lw $t0, 16($s0)
         sll $t1, $s2, 3
@@ -756,6 +1159,9 @@ rt_vector_to_string_item:
         move $a1, $v0
         jal rt_concat
         move $s1, $v0
+        li $t0, 0xFFFA0000
+        sw $s1, 24($sp)
+        sw $t0, 28($sp)
         addiu $s2, $s2, 1
         j rt_vector_to_string_loop
 rt_vector_to_string_close:
@@ -766,7 +1172,7 @@ rt_vector_to_string_close:
         lw $s0, 4($sp)
         lw $s1, 8($sp)
         lw $s2, 12($sp)
-        addiu $sp, $sp, 20
+        addiu $sp, $sp, 32
         jr $ra
 
 # $a0/$a1: a word. Prints its text and a newline.
@@ -1644,7 +2050,7 @@ h__Spush:
         lw $t1, 8($s0)
         blt $t0, $t1, h__Spush_store
         sll $a0, $t1, 4
-        jal rt_alloc
+        jal rt_alloc_raw
         lw $t0, 4($s0)
         lw $t1, 16($s0)
         move $t2, $v0
@@ -1688,7 +2094,7 @@ rt_native_concat:
         sw $ra, 4($sp)
         sw $fp, 0($sp)
         move $fp, $sp
-        addiu $sp, $sp, -16
+        addiu $sp, $sp, -24
         sw $s0, 0($sp)
         sw $s1, 4($sp)
         sw $s2, 8($sp)
@@ -1697,6 +2103,10 @@ rt_native_concat:
         lw $a1, 20($fp)
         jal rt_to_string
         move $s0, $v0
+        # The first text is a root while the second one is computed.
+        li $t0, 0xFFFA0000
+        sw $s0, 16($sp)
+        sw $t0, 20($sp)
         lw $a0, 8($fp)
         lw $a1, 12($fp)
         jal rt_to_string

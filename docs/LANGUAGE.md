@@ -407,7 +407,10 @@ use the FPU in double precision.
 attribute is at the position it has in the layout of its owner, the same in
 every descendant, so `GETATTR` and `SETATTR` use fixed offsets. Strings are
 `[descriptor | length | bytes]` and vectors `[descriptor | length | capacity |
-cursor | items]`. Memory comes from `sbrk` and is never freed.
+cursor | items]`. They live in an arena reserved with `sbrk` (64 MB by
+default) and managed by the [garbage collector](#memory): every block has an
+8-byte header `[size | flags]` before the object, and a bitmap records where
+blocks start.
 
 **Types.** Every type has a descriptor with its name, its kind (object,
 function, string or vector), its attribute count, the ids of the types it
@@ -425,6 +428,38 @@ result is returned in `$v0` (low) and `$v1` (high).
 **Errors.** Before an instruction that can fail, the code stores its span;
 the runtime prints `@@HULK_ERROR@@ <start> <end> <message>` and the backend
 turns it into the usual runtime error.
+
+## Memory
+
+The interpreter uses Rust's reference counting (`Rc`): a value is freed as
+soon as nothing refers to it, but values that refer to each other in a cycle
+(a lambda stored in the scope it captures, two objects that point to each
+other) are never freed.
+
+The CIL virtual machine and the MIPS runtime have a **mark-sweep** garbage
+collector:
+
+- **Roots.** In the virtual machine, the locals and pending arguments of
+  every call in progress, kept in a stack of frames, and the string
+  literals. In MIPS, the stack: every 8-aligned word whose high half is the
+  pointer tag (`0xFFFA0000`) and whose low half is the start of a block in
+  use. NaN-boxing makes pointers unambiguous: a number is never taken for a
+  pointer.
+- **Safepoints.** Allocating never collects: past a threshold it asks for a
+  collection, which happens at the next safepoint, where every live value is
+  in a root. In the virtual machine that is between two instructions; in
+  MIPS, the entry of a function and every label (where loops start).
+- **Mark** follows attributes and vector elements from the roots with a work
+  list; **sweep** frees what was not marked. In MIPS it also joins adjacent
+  free blocks, and allocation takes the first free block that fits.
+- **Threshold.** The next collection comes after allocating as much as is
+  still in use, with a minimum (10000 objects in the virtual machine,
+  min(1 MB, heap / 4) in MIPS, where it is also at most half of the free
+  space). Running out of the MIPS heap is the runtime error `Out of memory`.
+- **Stress mode** (`gc_stress` in `CilBackend` and `MipsBackend`) collects at
+  every safepoint after an allocation, and MIPS poisons the memory it frees,
+  so a value the collector misses fails at once. The program suite runs in
+  this mode too.
 
 ## Execution
 

@@ -22,9 +22,12 @@ const TIME_LIMIT: Duration = Duration::from_secs(60);
 /// calls.
 const SPIM_LIMITS: [&str; 4] = ["-lstack", "400000000", "-ldata", "400000000"];
 
-/// The MIPS assembly of a program.
+/// The default size of the heap: 64 MB.
+pub const HEAP_SIZE: usize = 64 << 20;
+
+/// The MIPS assembly of a program, with the default options.
 pub fn generate(program: &CheckedProgram) -> String {
-    codegen::generate(&hulk_cil::lower(program))
+    MipsBackend::default().generate(program)
 }
 
 /// Whether the `spim` simulator is installed.
@@ -38,7 +41,32 @@ pub fn spim_available() -> bool {
 }
 
 /// Compiles programs to MIPS and runs them with SPIM.
-pub struct MipsBackend;
+pub struct MipsBackend {
+    /// Bytes of the arena of the heap.
+    pub heap_size: usize,
+    /// Collect garbage at every safepoint after an allocation, to test that
+    /// the collector sees every root.
+    pub gc_stress: bool,
+}
+
+impl Default for MipsBackend {
+    fn default() -> Self {
+        MipsBackend {
+            heap_size: HEAP_SIZE,
+            gc_stress: false,
+        }
+    }
+}
+
+impl MipsBackend {
+    pub fn generate(&self, program: &CheckedProgram) -> String {
+        let options = codegen::Options {
+            heap_size: self.heap_size,
+            gc_stress: self.gc_stress,
+        };
+        codegen::generate(&hulk_cil::lower(program), &options)
+    }
+}
 
 impl Backend for MipsBackend {
     fn execute(&self, program: &CheckedProgram, out: &mut (dyn Write + Send)) -> Result<(), RuntimeError> {
@@ -51,7 +79,7 @@ impl Backend for MipsBackend {
         ));
         let failure = |message: String| RuntimeError::new(message, Span::default());
 
-        std::fs::write(&path, generate(program))
+        std::fs::write(&path, self.generate(program))
             .map_err(|e| failure(format!("Cannot write the assembly: {}", e)))?;
         let output = run_spim(&path);
         let _ = std::fs::remove_file(&path);

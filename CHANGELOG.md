@@ -28,6 +28,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Mark-sweep garbage collector in the CIL virtual machine and the MIPS
+  runtime, at safepoints, with a stress mode that the program suite also runs.
+  The MIPS heap is a 64 MB arena; exhausting it is `Out of memory`.
 - MIPS backend: `hulk mips` prints MIPS32 assembly for SPIM, with a runtime
   written by hand, and `hulk run --backend mips` runs it. The program suite
   runs with it when `spim` is installed.
