@@ -119,6 +119,8 @@ pub mod natives {
     pub const OBJECT_HASH: &str = "Object.hash";
     pub const OBJECT_EQUALS: &str = "Object.equals";
 
+    pub const STRING_SIZE: &str = "String.size";
+
     pub const VECTOR_SIZE: &str = "Vector.size";
     pub const VECTOR_NEXT: &str = "Vector.next";
     pub const VECTOR_CURRENT: &str = "Vector.current";

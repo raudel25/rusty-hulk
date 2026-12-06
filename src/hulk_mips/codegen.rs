@@ -31,10 +31,11 @@ const KIND_VECTOR: u32 = 3;
 const RUNTIME: &str = include_str!("runtime.s");
 
 /// The CIL natives that the runtime implements.
-const NATIVES: [&str; 17] = [
+const NATIVES: [&str; 18] = [
     natives::OBJECT_TO_STRING,
     natives::OBJECT_HASH,
     natives::OBJECT_EQUALS,
+    natives::STRING_SIZE,
     natives::VECTOR_SIZE,
     natives::VECTOR_NEXT,
     natives::VECTOR_CURRENT,

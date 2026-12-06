@@ -30,7 +30,9 @@ Comments are `// line` and `/* block */`.
 
 - Numbers: `42`, `3.14`, `1e10`.
 - Strings: `"hello"`, with the escapes `\"`, `\\`, `\n`, `\t`, `\r`. Single
-  quotes (`'hello'`) are also accepted.
+  quotes (`'hello'`) are also accepted. `s.size()` is the number of
+  characters of a string (**decision**: the specification gives strings no
+  methods, L72; characters, not bytes, so `"año".size()` is `3`).
 - Booleans: `true`, `false`.
 - Vectors: `[1, 2, 3]` and generators `[x ^ 2 | x in range(1, 10)]` (the
   `[expr || x in iterable]` form is accepted too).

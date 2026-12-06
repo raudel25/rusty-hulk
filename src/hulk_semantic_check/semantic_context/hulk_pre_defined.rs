@@ -87,6 +87,10 @@ pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
         Some(object.clone()),
     );
 
+    // The number of characters of a string.
+    let size = HulkFunction::new(SIZE_FUNCTION.to_string(), vec![], Some(number.clone()));
+    HulkType::set_function(&string, size);
+
     context.set_type(object.clone());
     context.set_type(string);
     context.set_type(number);

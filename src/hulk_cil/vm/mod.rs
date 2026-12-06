@@ -772,6 +772,10 @@ impl<'p, 'o> Vm<'p, 'o> {
             }
             natives::OBJECT_HASH => Word::number(self.hash(args[0])),
             natives::OBJECT_EQUALS => Word::boolean(self.same(args[0], args[1])),
+            natives::STRING_SIZE => {
+                let size = self.string(args[0]).map_or(0, |s| s.chars().count());
+                Word::number(size as f64)
+            }
             natives::VECTOR_SIZE => Word::number(self.vector_items(args[0], span)?.len() as f64),
             natives::VECTOR_NEXT => {
                 let size = self.vector_items(args[0], span)?.len() as i64;

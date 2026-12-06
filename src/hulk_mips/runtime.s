@@ -1956,6 +1956,34 @@ h_Object_dhash_number:
         move $v1, $a1
         j rt_native_return
 
+# The number of characters: the bytes that do not continue a UTF-8 character.
+h_String_dsize:
+        addiu $sp, $sp, -8
+        sw $ra, 4($sp)
+        sw $fp, 0($sp)
+        move $fp, $sp
+        lw $t0, 8($fp)
+        lw $t1, 4($t0)
+        addiu $t0, $t0, 8
+        li $t2, 0
+h_String_dsize_loop:
+        beqz $t1, h_String_dsize_done
+        lbu $t3, 0($t0)
+        andi $t3, $t3, 0xC0
+        li $t4, 0x80
+        beq $t3, $t4, h_String_dsize_next
+        addiu $t2, $t2, 1
+h_String_dsize_next:
+        addiu $t0, $t0, 1
+        addiu $t1, $t1, -1
+        j h_String_dsize_loop
+h_String_dsize_done:
+        mtc1 $t2, $f0
+        cvt.d.w $f0, $f0
+        mfc1 $v0, $f0
+        mfc1 $v1, $f1
+        j rt_native_return
+
 h_Vector_dsize:
         addiu $sp, $sp, -8
         sw $ra, 4($sp)

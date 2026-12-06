@@ -1469,3 +1469,14 @@ fn deep_inheritance_is_not_a_cycle() {
 
     assert!(semantic_errors(code).is_empty());
 }
+
+#[test]
+fn strings_have_size() {
+    assert_eq!(main_type("\"abc\".size();"), Some("Number".to_string()));
+    assert_eq!(main_type("let s = \"a\" @ 1 in s.size() + 1;"), Some("Number".to_string()));
+}
+
+#[test]
+fn only_strings_and_vectors_have_size() {
+    single_error("let b = true in b.size();", "Type Boolean has no method size");
+}

@@ -1,0 +1,9 @@
+// size() counts characters, not bytes.
+let greeting = "hello" in {
+    print(greeting.size());
+    print("".size());
+    print("año añejo".size());
+    print((greeting @@ "world").size());
+    print("tab\there".size());
+    print(42.toString().size());
+};

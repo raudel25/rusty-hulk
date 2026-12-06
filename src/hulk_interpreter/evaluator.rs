@@ -489,6 +489,9 @@ impl<'a, 't> Evaluator<'a, 't> {
             Value::Function(f) if name == INVOKE_FUNCTION => {
                 return self.call_function(&f.function, args, span);
             }
+            Value::String(s) if name == SIZE_FUNCTION => {
+                return Ok(Value::Number(s.chars().count() as f64));
+            }
             // null only has the methods of Object.
             Value::Null if !is_object_method(name) => return Err(null_error(span)),
             _ => {}

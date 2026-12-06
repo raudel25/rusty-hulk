@@ -32,6 +32,7 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `size()` on strings: the number of characters.
 - Continuous integration with GitHub Actions, running every test with SPIM.
 - Optimizer on the CIL, used by the CIL and MIPS backends: copy propagation,
   constant and branch folding, removal of unreachable code and of dead code
