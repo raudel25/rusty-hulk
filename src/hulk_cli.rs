@@ -36,6 +36,51 @@ pub fn display_error(kind: &str, message: &str, span: &Span, program_str: &str) 
     format!("{} error at line {}, column {}: {}", kind, line, col, message)
 }
 
+/// An error as the CLI shows it: the message and the line of the source with
+/// the span underlined.
+///
+/// ```text
+/// Runtime error at line 2, column 11: Cannot cast Number to String
+///   |
+/// 2 |     print(x as String);
+///   |           ^^^^^^^^^^^
+/// ```
+pub fn display_error_in_source(kind: &str, message: &str, span: &Span, program_str: &str) -> String {
+    format!(
+        "{}\n{}",
+        display_error(kind, message, span, program_str),
+        source_context(program_str, span)
+    )
+}
+
+fn source_context(source: &str, span: &Span) -> String {
+    let (line, column) = get_line_col_from_offset(source, span.start);
+    let text = source.lines().nth(line - 1).unwrap_or("");
+
+    // The same whitespace as the line before the span, so tabs line up.
+    let indent: String = text
+        .chars()
+        .take(column - 1)
+        .map(|c| if c == '\t' { '\t' } else { ' ' })
+        .collect();
+    let start = span.start.min(source.len());
+    let end = span.end.clamp(start, source.len());
+    let length = source[start..end].chars().take_while(|c| *c != '\n').count();
+    let available = text.chars().count().saturating_sub(column - 1);
+    let width = length.min(available).max(1);
+
+    let gutter = " ".repeat(line.to_string().len());
+    format!(
+        "{} |\n{} | {}\n{} | {}{}",
+        gutter,
+        line,
+        text,
+        gutter,
+        indent,
+        "^".repeat(width)
+    )
+}
+
 /// The backends `hulk run` can use; the first one is the default. The CIL
 /// compiles the program and runs it in its virtual machine; the interpreter,
 /// the reference of the tests, walks the AST; MIPS compiles it to assembly
@@ -79,7 +124,7 @@ fn parse(path: &str) -> Result<(String, Vec<Node>), String> {
         .map_err(|parser_errors|{
             let mut error_msg = String::from("Compilation failed: parser errors found");
             for error in parser_errors {
-                error_msg.push_str(&format!("\n{}", display_error("Parser", &error.message, &error.span, &program_str)));
+                error_msg.push_str(&format!("\n{}", display_error_in_source("Parser", &error.message, &error.span, &program_str)));
             }
             error_msg
         })?;
@@ -93,7 +138,7 @@ fn check<'a>(program_str: &str, program_ast: &'a Vec<Node>) -> Result<CheckedPro
         .map_err(|semantic_errors| {
             let mut error_msg = String::from("Compilation failed: semantic errors found");
             for error in semantic_errors {
-                error_msg.push_str(&format!("\n{}", display_error("Semantic", &error.message, &error.span, program_str)));
+                error_msg.push_str(&format!("\n{}", display_error_in_source("Semantic", &error.message, &error.span, program_str)));
             }
             error_msg
         })
@@ -146,7 +191,7 @@ pub fn hulk_run(path: &str, backend_name: &str) -> bool {
 
         backend
             .execute(&checked, &mut std::io::stdout())
-            .map_err(|error| display_error("Runtime", &error.message, &error.span, &program_str))
+            .map_err(|error| display_error_in_source("Runtime", &error.message, &error.span, &program_str))
     });
 
     match result {
@@ -180,4 +225,28 @@ pub fn hulk_help_command(command: &str) -> bool {
 
     print!("{}", content);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn errors_underline_their_span() {
+        let source = "let x: Object = 1 in\n    print(x as String);\n";
+        let span = Span::new(31, 42);
+
+        assert_eq!(
+            display_error_in_source("Runtime", "Cannot cast Number to String", &span, source),
+            "Runtime error at line 2, column 11: Cannot cast Number to String\n  |\n2 |     print(x as String);\n  |           ^^^^^^^^^^^"
+        );
+    }
+
+    #[test]
+    fn spans_over_several_lines_underline_the_first() {
+        let source = "{\n\tprint(1 +\n  2);\n};";
+        let span = Span::new(3, 18);
+
+        assert_eq!(source_context(source, &span), "  |\n2 | \tprint(1 +\n  | \t^^^^^^^^^");
+    }
 }

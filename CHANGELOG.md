@@ -29,6 +29,7 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Errors show the line of the source with the span underlined.
 - Mark-sweep garbage collector in the CIL virtual machine and the MIPS
   runtime, at safepoints, with a stress mode that the program suite also runs.
   The MIPS heap is a 64 MB arena; exhausting it is `Out of memory`.
