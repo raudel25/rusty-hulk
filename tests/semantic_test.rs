@@ -1130,3 +1130,39 @@ fn protocols_conform_structurally() {
 
     assert!(semantic_errors(code).is_empty());
 }
+
+#[test]
+fn untyped_lambda_as_functor() {
+    // The body says nothing about x: its type comes from NumberFilter.
+    let code = format!("{} count_when(range(0, 10), (x) => true);", COUNT_WHEN);
+
+    assert!(semantic_errors(&code).is_empty());
+}
+
+#[test]
+fn untyped_lambda_in_an_annotated_variable() {
+    let code = format!(
+        "{} let filter: NumberFilter = (x) => true in count_when(range(0, 10), filter);",
+        COUNT_WHEN
+    );
+
+    assert!(semantic_errors(&code).is_empty());
+}
+
+#[test]
+fn untyped_lambda_for_a_function_type() {
+    let code = "function apply(f: (Number) -> Number, x: Number) => f(x); apply((y) => y, 21);";
+
+    assert_eq!(main_type(code), Some("Number".to_string()));
+}
+
+#[test]
+fn untyped_lambda_with_a_wrong_body() {
+    // x is a Number, so x @ "!" is a String, not the Boolean a filter returns.
+    let code = format!("{} count_when(range(0, 10), (x) => x @ \"!\");", COUNT_WHEN);
+
+    single_error(
+        &code,
+        "Argument filter of function count_when must be NumberFilter, got (Number) -> String",
+    );
+}

@@ -42,6 +42,9 @@ pub struct TypeInference<'a> {
     method_context: Option<VarCollectorContextRef>,
     /// Name of the method being visited, which `base` refers to.
     current_method: Option<String>,
+    /// Type expected for the lambda about to be visited (a parameter or an
+    /// annotated variable), which gives its untyped arguments their types.
+    expected_type: Option<HulkTypeRef>,
     pass: Pass,
     pub main_type: Option<HulkTypeRef>,
     pub errors: Vec<SemanticError>,
@@ -69,6 +72,7 @@ impl<'a> TypeInference<'a> {
             current_type: None,
             method_context: None,
             current_method: None,
+            expected_type: None,
             main_type: None,
             errors: vec![],
             uninferred: vec![],
@@ -298,14 +302,11 @@ impl<'a> TypeInference<'a> {
             return;
         }
 
-        let args_type: Vec<Option<HulkTypeRef>> = inherits_args
-            .iter()
-            .map(|arg| self.visit_expr(arg))
-            .collect();
-
         let parent = HulkType::get_parent(current_type).unwrap();
+        let parent_new = HulkType::get_new_function(&parent);
+        let args_type = self.visit_args(inherits_args, parent_new.as_ref());
 
-        if let Some(f) = HulkType::get_new_function(&parent) {
+        if let Some(f) = parent_new {
             self.check_call(&f, "type", inherits_name, inherits_args, &args_type, span);
             inference_function_call(
                 self.type_context,
@@ -430,11 +431,9 @@ impl<'a> TypeInference<'a> {
             return None;
         };
 
-        let args_type: Vec<Option<HulkTypeRef>> =
-            args.iter().map(|arg| self.visit_expr(arg)).collect();
-
         let inherited = HulkType::get_parent(&current_type)
             .and_then(|parent| HulkType::get_function(&parent, method.as_str()));
+        let args_type = self.visit_args(args, inherited.as_ref());
 
         let Some(f) = inherited else {
             self.report(SemanticError::new(
@@ -546,6 +545,46 @@ impl<'a> TypeInference<'a> {
                 span,
             ));
         }
+    }
+
+    /// Visits the arguments of a call to f. A lambda passed to a parameter of
+    /// a known type takes its argument types from it.
+    fn visit_args(
+        &mut self,
+        args: &Vec<Expr>,
+        f: Option<&HulkFunctionRef>,
+    ) -> Vec<Option<HulkTypeRef>> {
+        let expected: Vec<Option<HulkTypeRef>> = match f {
+            Some(f) => {
+                let var_context = HulkFunction::get_var_context(f);
+                HulkFunction::get_args(f)
+                    .into_iter()
+                    .map(|(param, annotation)| {
+                        annotation.or_else(|| {
+                            VarCollectorContext::get_variable(&var_context, param.as_str())
+                                .and_then(|state| state.upper_bound())
+                        })
+                    })
+                    .collect()
+            }
+            None => vec![],
+        };
+
+        args.iter()
+            .enumerate()
+            .map(|(i, arg)| self.visit_expecting(arg, expected.get(i).cloned().flatten()))
+            .collect()
+    }
+
+    fn visit_expecting(&mut self, expr: &Expr, expected: Option<HulkTypeRef>) -> Option<HulkTypeRef> {
+        if let Expr::Lambda { .. } = expr {
+            self.expected_type = expected;
+        }
+
+        let value = self.visit_expr(expr);
+        self.expected_type = None;
+
+        value
     }
 
     /// Reports a call with the wrong number of arguments or with an argument
@@ -962,11 +1001,9 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         // obj.m(args) calls the method m of the type of obj.
         if let Expr::Property { expr: obj, name, .. } = invoke {
             let obj_type = self.visit_expr(obj);
-            let args_type: Vec<Option<HulkTypeRef>> =
-                args.iter().map(|arg| self.visit_expr(arg)).collect();
-
             let obj_type_name = obj_type.as_ref().map(|t| HulkType::get_name(t));
             let method = obj_type.and_then(|t| HulkType::get_function(&t, name.as_str()));
+            let args_type = self.visit_args(args, method.as_ref());
 
             if let Some(f) = method {
                 self.check_call(&f, "method", name, args, &args_type, span);
@@ -1009,11 +1046,13 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
             }
             _ => self.visit_expr(invoke),
         };
-        let args_type: Vec<Option<HulkTypeRef>> =
-            args.iter().map(|arg| self.visit_expr(arg)).collect();
+        let f = invoke
+            .as_ref()
+            .and_then(|t| HulkType::get_function(t, INVOKE_FUNCTION));
+        let args_type = self.visit_args(args, f.as_ref());
 
         if let Some(invoke_type) = invoke {
-            if let Some(f) = HulkType::get_function(&invoke_type, INVOKE_FUNCTION) {
+            if let Some(f) = f {
                 let name = match invoke_expr {
                     Expr::Variable(name, _) => name.clone(),
                     _ => HulkType::get_name(&invoke_type),
@@ -1228,7 +1267,8 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         // let a = 1, b = a in ... is let a = 1 in let b = a in ...: each value
         // sees the variables declared before it.
         for (d, expr) in vars {
-            let value = self.visit_expr(expr);
+            let annotation = visit_dec_var(self.type_context, d).ok().and_then(|(_, t)| t);
+            let value = self.visit_expecting(expr, annotation);
             let child_context = VarCollectorContext::new_child(&self.current_context);
 
             if let Err(error) =
@@ -1298,8 +1338,8 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
 
     fn visit_new_type(&mut self, name: &String, args: &Vec<Expr>, span: &Span) -> Option<HulkTypeRef> {
         let type_v = self.type_context.get_type(name);
-        let args_type: Vec<Option<HulkTypeRef>> =
-            args.iter().map(|arg| self.visit_expr(arg)).collect();
+        let new_function = type_v.as_ref().and_then(|t| HulkType::get_new_function(t));
+        let args_type = self.visit_args(args, new_function.as_ref());
 
         if type_v.is_none() {
             let message = if self.type_context.has_protocol(name) {
@@ -1414,9 +1454,19 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         let child = VarCollectorContext::new_child(&self.current_context);
         let mut args_name = vec![];
 
-        for arg in args {
+        // Untyped arguments take the types of the expected functor, if any.
+        let expected_args: Vec<Option<HulkTypeRef>> = self
+            .expected_type
+            .take()
+            .and_then(|t| HulkType::get_function(&t, INVOKE_FUNCTION))
+            .map(|invoke| HulkFunction::get_args(&invoke))
+            .filter(|expected| expected.len() == args.len())
+            .map(|expected| expected.into_iter().map(|(_, t)| t).collect())
+            .unwrap_or_default();
+
+        for (i, arg) in args.iter().enumerate() {
             let var_type = match visit_dec_var(self.type_context, arg) {
-                Ok((_, var_type)) => var_type,
+                Ok((_, var_type)) => var_type.or_else(|| expected_args.get(i).cloned().flatten()),
                 Err(error) => {
                     self.report(error);
                     None
