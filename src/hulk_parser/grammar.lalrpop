@@ -179,7 +179,8 @@ pub Expr: Expr = {
     <start:@L> <expr:AssignExpr> <end:@R> => expr,
     <start:@L> <expr:LoopExpr> <end:@R> => expr,
     <start:@L> <expr:IfElseExpr> <end:@R> => expr,
-    <start:@L> <expr:As> <end:@R> => expr
+    <start:@L> <expr:As> <end:@R> => expr,
+    <start:@L> <expr:StringTail> <end:@R> => expr
 };
 
 // Lambda expressions
@@ -269,9 +270,9 @@ pub LetExpr: Expr = {
 };
 
 pub AssignExpr: Expr = {
-    <start:@L> <expr_set:Atom> ":=" <expr:AritExpr> <end:@R> => Expr::Assign{expr_set:Box::new(expr_set), expr:Box::new(expr), span:Span::new(start, end)},
+    <start:@L> <expr_set:Atom> ":=" <expr:Expr> <end:@R> => Expr::Assign{expr_set:Box::new(expr_set), expr:Box::new(expr), span:Span::new(start, end)},
     <start:@L> <expr_set:Atom> ":=" ! <end:@R> => new_parser_error::<Expr>(errors, "Expected assign expression", start, end),
-    <start:@L> ! ":=" <expr:AritExpr> <end:@R> => new_parser_error::<Expr>(errors, "Expected set assign expression", start, end),
+    <start:@L> ! ":=" <expr:Expr> <end:@R> => new_parser_error::<Expr>(errors, "Expected set assign expression", start, end),
     <start:@L> ! ":=" ! <end:@R> => new_parser_error::<Expr>(errors, "Expected set assign expression and assign expression", start, end)
 };
 
@@ -440,6 +441,79 @@ pub AritFact: Expr = {
     <start:@L> <expr:Atom> <end:@R> => expr
 }
 
+// Keyword expressions as operands
+//
+// The last operand of an operator chain can be a keyword expression (let, if,
+// while, for), as in `total + if (c) 1 else 0`. Keyword expressions extend as
+// far to the right as possible, so `a + if (c) b else d + e` is
+// `a + (if (c) b else (d + e))`. Each `*Tail` level has at least one operator
+// and ends in a keyword expression.
+
+KeywordExpr: Expr = {
+    LetExpr,
+    LoopExpr,
+    IfElseExpr,
+};
+
+OrKeyword<T>: Expr = {
+    T,
+    KeywordExpr,
+};
+
+StringTail: Expr = {
+    <start:@L> <left:StringExpr> "@" <right:OrKeyword<BoolTail>> <end:@R> => make_binary_op(left, BinaryOp::Concat, right, start, end),
+    <start:@L> <left:StringExpr> "@@" <right:OrKeyword<BoolTail>> <end:@R> => make_binary_op(left, BinaryOp::SpaceConcat, right, start, end),
+    BoolTail,
+};
+
+BoolTail: Expr = {
+    <start:@L> <left:BoolExpr> "|" <right:OrKeyword<BoolTermTail>> <end:@R> => make_binary_op(left, BinaryOp::Or, right, start, end),
+    BoolTermTail,
+};
+
+BoolTermTail: Expr = {
+    <start:@L> <left:BoolTerm> "&" <right:OrKeyword<BoolFactTail>> <end:@R> => make_binary_op(left, BinaryOp::And, right, start, end),
+    BoolFactTail,
+};
+
+BoolFactTail: Expr = {
+    <start:@L> "!" <expr:OrKeyword<BoolAtomTail>> <end:@R> => make_unary_op(expr, UnaryOp::Not, start, end),
+    BoolAtomTail,
+};
+
+BoolAtomTail: Expr = {
+    CompTail,
+    AritTail,
+};
+
+CompTail: Expr = {
+    <start:@L> <left:AritExpr> "==" <right:OrKeyword<AritTail>> <end:@R> => make_binary_op(left, BinaryOp::Equal, right, start, end),
+    <start:@L> <left:AritExpr> "!=" <right:OrKeyword<AritTail>> <end:@R> => make_binary_op(left, BinaryOp::NotEqual, right, start, end),
+    <start:@L> <left:AritExpr> "<" <right:OrKeyword<AritTail>> <end:@R> => make_binary_op(left, BinaryOp::Less, right, start, end),
+    <start:@L> <left:AritExpr> "<=" <right:OrKeyword<AritTail>> <end:@R> => make_binary_op(left, BinaryOp::LessEqual, right, start, end),
+    <start:@L> <left:AritExpr> ">" <right:OrKeyword<AritTail>> <end:@R> => make_binary_op(left, BinaryOp::Greater, right, start, end),
+    <start:@L> <left:AritExpr> ">=" <right:OrKeyword<AritTail>> <end:@R> => make_binary_op(left, BinaryOp::GreaterEqual, right, start, end),
+};
+
+AritTail: Expr = {
+    <start:@L> <left:AritExpr> "+" <right:OrKeyword<AritTermTail>> <end:@R> => make_binary_op(left, BinaryOp::Add, right, start, end),
+    <start:@L> <left:AritExpr> "-" <right:OrKeyword<AritTermTail>> <end:@R> => make_binary_op(left, BinaryOp::Subtract, right, start, end),
+    <start:@L> "-" <expr:OrKeyword<AritTermTail>> <end:@R> => make_unary_op(expr, UnaryOp::Negate, start, end),
+    <start:@L> "+" <expr:OrKeyword<AritTermTail>> <end:@R> => expr,
+    AritTermTail,
+};
+
+AritTermTail: Expr = {
+    <start:@L> <left:AritTerm> "*" <right:OrKeyword<AritFactTail>> <end:@R> => make_binary_op(left, BinaryOp::Multiply, right, start, end),
+    <start:@L> <left:AritTerm> "/" <right:OrKeyword<AritFactTail>> <end:@R> => make_binary_op(left, BinaryOp::Divide, right, start, end),
+    AritFactTail,
+};
+
+AritFactTail: Expr = {
+    <start:@L> <left:AritFact> "^" <right:KeywordExpr> <end:@R> => make_binary_op(left, BinaryOp::Power, right, start, end),
+    <start:@L> <left:AritFact> "%" <right:KeywordExpr> <end:@R> => make_binary_op(left, BinaryOp::Modulus, right, start, end),
+};
+
 // Atoms
 
 pub Atom: Expr = {
@@ -471,7 +545,12 @@ pub FunctionCall: Expr = {
     <start:@L> <s:Atom> "("  ")" <end:@R> => make_function_call(s, vec![], start, end)
 };
 
+// Generator vectors: `[x^2 | x in range(1, 10)]`. The head is a BoolExpr, so a
+// top-level `@` or keyword expression in it needs parentheses; what follows
+// `|` (a variable and `in`) tells it apart from the `|` operator. The `||`
+// form is kept too.
 pub VecExpr: Expr = {
+    <start:@L> "[" <expr:BoolExpr> "|" <v:DecVar> "in" <iterable:Expr> "]" <end:@R> => Expr::VecExpr{expr: Box::new(expr), variable: v, iterable: Box::new(iterable), span: Span::new(start, end)},
     <start:@L> "[" <expr:Expr> "||" <v:DecVar> "in" <iterable:Expr> "]" <end:@R> => Expr::VecExpr{expr: Box::new(expr), variable: v, iterable: Box::new(iterable), span: Span::new(start, end)},
     <start:@L> "[" <expr:Expr> "||" <v:DecVar> "in" ! "]" <end:@R> => new_parser_error::<Expr>(errors, "Expected iterable expression after 'in'", start, end),
     <start:@L> "[" <expr:Expr> "||" <v:DecVar> ! <iterable:Expr> "]" <end:@R> => new_parser_error::<Expr>(errors, "Expected 'in' after variable declaration", start, end),

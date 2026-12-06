@@ -1,3 +1,4 @@
+use rusty_hulk::hulk_ast::{BinaryOp, Expr, Node, UnaryOp};
 use rusty_hulk::hulk_parser;
 
 #[test]
@@ -291,4 +292,94 @@ fn test_20() {
     ";
 
     assert!(hulk_parser::parse_input(code).is_ok())
+}
+fn main_expr(code: &str) -> Expr {
+    let program = hulk_parser::parse_input(code).expect("parser errors");
+
+    match program.into_iter().last() {
+        Some(Node::Expression(expr)) => expr,
+        _ => panic!("no main expression"),
+    }
+}
+
+#[test]
+fn keyword_expression_as_last_operand() {
+    // 1 + (if (true) 2 else (3 + 4))
+    match main_expr("1 + if (true) 2 else 3 + 4;") {
+        Expr::BinaryOp {
+            op: BinaryOp::Add,
+            rhs,
+            ..
+        } => match *rhs {
+            Expr::IfElse { else_branch, .. } => {
+                assert!(matches!(*else_branch, Expr::BinaryOp { op: BinaryOp::Add, .. }))
+            }
+            other => panic!("expected if, got {:?}", other),
+        },
+        other => panic!("expected +, got {:?}", other),
+    }
+}
+
+#[test]
+fn keyword_expressions_after_every_operator() {
+    for code in [
+        "let t = 0 in t := t + if (true) 1 else 0;",
+        "1 + let a = 2 in a;",
+        "2 * while (false) 1;",
+        "\"n: \" @ for (i in range(0, 3)) i;",
+        "true & if (true) false else true;",
+        "false | if (true) false else true;",
+        "1 == if (true) 1 else 2;",
+        "2 ^ if (true) 1 else 2;",
+    ] {
+        assert!(hulk_parser::parse_input(code).is_ok(), "{}", code);
+    }
+}
+
+#[test]
+fn unary_operators_before_keyword_expressions() {
+    assert!(matches!(
+        main_expr("-if (true) 1 else 2;"),
+        Expr::UnaryOp { op: UnaryOp::Negate, .. }
+    ));
+    assert!(matches!(
+        main_expr("!if (true) false else true;"),
+        Expr::UnaryOp { op: UnaryOp::Not, .. }
+    ));
+}
+
+#[test]
+fn assignment_takes_a_whole_expression() {
+    match main_expr("x := if (true) 1 else 2;") {
+        Expr::Assign { expr, .. } => assert!(matches!(*expr, Expr::IfElse { .. })),
+        other => panic!("expected :=, got {:?}", other),
+    }
+    match main_expr("x := \"a\" @ \"b\";") {
+        Expr::Assign { expr, .. } => {
+            assert!(matches!(*expr, Expr::BinaryOp { op: BinaryOp::Concat, .. }))
+        }
+        other => panic!("expected :=, got {:?}", other),
+    }
+}
+
+#[test]
+fn generator_with_single_bar() {
+    assert!(matches!(main_expr("[x^2 | x in range(1, 10)];"), Expr::VecExpr { .. }));
+    assert!(matches!(main_expr("[x || x in range(1, 10)];"), Expr::VecExpr { .. }));
+}
+
+#[test]
+fn bar_in_vectors_is_still_or() {
+    match main_expr("[a | b];") {
+        Expr::Vector(elements, _) => {
+            assert!(matches!(elements[0], Expr::BinaryOp { op: BinaryOp::Or, .. }))
+        }
+        other => panic!("expected a vector, got {:?}", other),
+    }
+    match main_expr("[a | b | x in xs];") {
+        Expr::VecExpr { expr, .. } => {
+            assert!(matches!(*expr, Expr::BinaryOp { op: BinaryOp::Or, .. }))
+        }
+        other => panic!("expected a generator, got {:?}", other),
+    }
 }

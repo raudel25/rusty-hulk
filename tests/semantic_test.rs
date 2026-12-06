@@ -981,3 +981,15 @@ fn concat_operands_are_inferred_as_strings() {
         "Argument name of function greet must be String, got Number",
     );
 }
+
+#[test]
+fn keyword_expression_operands() {
+    assert_eq!(
+        main_type("let t = 0 in t := t + if (true) 1 else 0;"),
+        Some("Number".to_string())
+    );
+    assert_eq!(
+        main_type("[x^2 | x in range(1, 10)];"),
+        Some("Number[]".to_string())
+    );
+}
