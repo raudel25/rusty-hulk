@@ -1,0 +1,78 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based
+on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+
+- Keyword expressions (`let`, `if`, `while`, `for`) as the last operand of an
+  operator, as in `total + if (c) 1 else 0`.
+- Generator vectors with a single bar, `[x ^ 2 | x in range(1, 10)]`.
+- `base(args)` in methods, calling the closest inherited implementation.
+- Builtin `Range` type, returned by `range` and implementing `Iterable` and
+  `Number*`.
+- Builtin functions `print`, `sqrt`, `sin`, `cos`, `exp`, `log`, `rand` and
+  `range`, and the constants `PI` and `E`.
+- `size()` method on vectors.
+- Type inference of return types, method calls, properties and `self`, ordered
+  by a dependency graph of strongly connected components so that recursive and
+  later-declared functions are inferred.
+- Inherited constructor arguments: a type without arguments that passes none to
+  its parent takes its parent's arguments.
+- Semantic errors for:
+  - undefined variables, functions and types, and instantiating protocols or
+    `Number`, `String` and `Boolean`;
+  - wrong number or type of arguments in calls, `new`, `inherits` and `base`,
+    and calling non-callable values;
+  - values that do not conform to annotations, declared return types or
+    assigned variables, properties and vector elements;
+  - invalid operand types, non-`Boolean` conditions, iterating non-iterables
+    and invalid indexing;
+  - invalid assignment targets (`self`, `PI`, `E`, functions, methods);
+  - missing methods and properties, private properties used outside their
+    type (including inheritors) and methods used without calling them;
+  - inheriting from `Number`, `String` or `Boolean`, overrides with a different
+    signature, untyped protocol methods and duplicated arguments;
+  - types that cannot be inferred.
+- `docs/LANGUAGE.md`, the reference of the implemented dialect.
+
+### Changed
+
+- Arguments without annotation are inferred only from their use in the body of
+  their function, never from calls.
+- Variables and properties without annotation take the type of their
+  initializer, so assigning another type later is an error.
+- `==`, `!=`, `<`, `<=`, `>` and `>=` only accept `Number`.
+- Untyped operands of `@` and `@@` are inferred as `String`.
+- `Iterable` only requires `next()` and `current()`; `reset()` was removed.
+- `let` with several variables binds each one in a new scope, so later
+  variables see earlier ones.
+- `is` can be used in conditions, and the right side of `:=` can be any
+  expression.
+- Properties and methods are in separate namespaces.
+- Types without `inherits` inherit from `Object`.
+- The parser is generated with an optimized `lalrpop`, which cuts the build
+  from minutes to seconds.
+
+### Removed
+
+- The `Comparable` protocol.
+
+### Fixed
+
+- Crash on programs with an `if` whose branches have different types, a vector
+  literal or a protocol declaration.
+- Crash when declaring a variable (double borrow of a scope).
+- Crash when a type inherits from an undefined type with arguments.
+- Only the first method of each type or protocol was registered.
+- Function arguments were stored in a hash map and lost their order.
+- Argument variance in protocol conformance was inverted.
+- Inference bounds (`Between`) were inverted, and unrelated lower bounds were
+  not joined.
+- Inferred types were stored in the wrong scope, and undefined variables were
+  silently declared.
+- Functions declared after a protocol with `extends` were registered as
+  methods of that protocol.
+- Lambdas with different signatures were considered the same type.

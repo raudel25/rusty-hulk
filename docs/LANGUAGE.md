@@ -1,0 +1,305 @@
+# The HULK language in rusty-hulk
+
+This document describes the dialect of HULK that rusty-hulk implements. The
+reference is the official specification, `pages/appendix-hulk-syntax.qmd` in
+https://github.com/matcom/hulk; references like (L711) point to lines of that
+file. Where the specification is silent or ambiguous, the choice made here is
+marked as a **decision**.
+
+Status: the front end (parser and semantic analysis) covers the core language.
+There is no interpreter or code generator yet (see [Not implemented](#not-implemented)).
+
+## Programs
+
+A program is a sequence of function, type and protocol declarations followed by
+a single main expression, terminated by `;`:
+
+```hulk
+function square(x: Number): Number => x ^ 2;
+
+print(square(4));
+```
+
+Comments are `// line` and `/* block */`.
+
+## Expressions
+
+### Literals
+
+- Numbers: `42`, `3.14`, `1e10`.
+- Strings: `"hello"`, with the escapes `\"`, `\\`, `\n`, `\t`, `\r`. Single
+  quotes (`'hello'`) are also accepted.
+- Booleans: `true`, `false`.
+- Vectors: `[1, 2, 3]` and generators `[x ^ 2 | x in range(1, 10)]` (the
+  `[expr || x in iterable]` form is accepted too).
+
+### Operators
+
+From lowest to highest precedence:
+
+| Operators | Operands | Result |
+|---|---|---|
+| `@` `@@` (concatenation, `@@` adds a space) | `String` or `Number` | `String` |
+| `\|` | `Boolean` | `Boolean` |
+| `&` | `Boolean` | `Boolean` |
+| `!` (prefix) | `Boolean` | `Boolean` |
+| `==` `!=` `<` `<=` `>` `>=` | `Number` | `Boolean` |
+| `+` `-`, prefix `-` | `Number` | `Number` |
+| `*` `/` | `Number` | `Number` |
+| `^` `%` | `Number` | `Number` |
+
+**Decision:** `==` and `!=` only compare numbers. The specification lists them
+as "arithmetic comparison operators" (L365) and does not define equality for
+other types.
+
+The last operand of an operator chain can be a keyword expression (`let`, `if`,
+`while`, `for`), which extends as far to the right as possible:
+
+```hulk
+total := total + if (x > 0) 1 else 0;   // total + (if (x > 0) 1 else 0)
+1 + if (c) 2 else 3 + 4;                 // 1 + (if (c) 2 else (3 + 4))
+```
+
+The head of a generator is parsed without a top-level `@` or keyword
+expression; use parentheses for those: `[(a @ b) | x in xs]`.
+
+### Blocks
+
+`{ e1; e2; ...; en; }` evaluates each expression and has the value and type of
+the last one.
+
+### Variables
+
+```hulk
+let a = 6, b = a * 7 in print(b);
+```
+
+Each variable is bound in a new scope, so later variables see the earlier ones
+(L227), and a variable can hide another with the same name. `x := value`
+assigns an existing variable and returns `value`.
+
+### Conditionals and loops
+
+```hulk
+if (x > 0) "positive" elif (x < 0) "negative" else "zero";
+while (i < 10) i := i + 1;
+for (x in range(0, 10)) print(x);
+```
+
+`else` is mandatory. `while` and `for` have the type of their body (L711).
+`for` works on any value that implements `Iterable`.
+
+### Type tests
+
+`e is T` tests the dynamic type and returns a `Boolean`. `e as T` downcasts; it
+is checked at run time (L665), so the compiler accepts any type.
+
+## Functions
+
+```hulk
+function inline(x: Number): Number => x + 1;
+
+function full(x: Number): Number {
+    let y = x * 2 in y + 1;
+}
+```
+
+Functions live in a single global namespace, without overloading, and can call
+functions declared later (L148). Argument and return annotations are optional;
+see [Type inference](#type-inference).
+
+## Types
+
+```hulk
+type Point(x: Number, y: Number) {
+    x = x;
+    y = y;
+
+    norm(): Number => sqrt(self.x ^ 2 + self.y ^ 2);
+}
+
+type ColoredPoint(x: Number, y: Number, color: String) inherits Point(x, y) {
+    color = color;
+
+    describe() => self.color @@ "point";
+}
+
+let p = new ColoredPoint(3, 4, "red") in print(p.norm());
+```
+
+- **Constructor arguments** are visible in property initializers and in the
+  arguments passed to the parent, but not in methods (L508, L536).
+- **Properties** need an initializer, which cannot use `self` or other
+  properties. They are private: only the methods of the type that declares
+  them can use them, through `self` (not even inheritors, L447).
+- **Methods** are public and virtual. Inside them, `self` is the current object
+  and `base(args)` calls the implementation of the same method in the closest
+  ancestor that has one (L564). `self` and `base` are not keywords: a variable
+  with that name hides them.
+- A property and a method can share a name (the builtin `Range` has a `current`
+  property and a `current()` method).
+- **Inheritance:** every type inherits from `Object`. A type that declares no
+  arguments and passes none to its parent takes its parent's arguments (L521):
+  `type Knight inherits Person { }` is built with `new Knight(first, last)`. It
+  is an error to inherit from `Number`, `String` or `Boolean` (L538).
+- **Overriding** requires the exact same signature (L542).
+
+## Protocols
+
+```hulk
+protocol Hashable {
+    hash(): Number;
+}
+
+protocol Equatable extends Hashable {
+    equals(other: Object): Boolean;
+}
+```
+
+Protocol methods must be fully annotated (L867). A type implements a protocol
+structurally, without declaring it: it must have every method, with arguments
+that are supertypes (contravariant) and returns that are subtypes (covariant) of
+the protocol's (L899).
+
+## Iterables and vectors
+
+```hulk
+protocol Iterable {
+    next(): Boolean;
+    current(): Object;
+}
+```
+
+`T*` is the protocol of iterables whose `current()` returns `T`. Any type with
+`next()` and `current()` can be used in a `for`.
+
+`T[]` is the type of vectors of `T`. Vectors implement `T*`, have
+`size(): Number`, and support indexing `v[i]` (the index is a `Number`).
+
+**Decision:** vector elements can be assigned, `v[i] := x`; the specification
+does not say whether vectors are mutable. Vectors are invariant: `Dog[]` is not
+a subtype of `Animal[]`.
+
+## Functors and lambdas
+
+These belong to the functors extension (L1093).
+
+```hulk
+function apply(f: (Number) -> Number, x: Number) => f(x);
+
+apply((y: Number) => y * 2, 21);
+```
+
+`(A, B) -> R` is the type of values with an `invoke(a: A, b: B): R` method.
+Global functions and lambdas can be used as values, and any object with an
+`invoke` method can be called as `obj(args)`.
+
+**Decision:** if the branches of an `if` are two functions with no common
+ancestor and exactly one shared signature protocol, the `if` has that protocol
+instead of `Object`, so the result can still be called.
+
+## Builtins
+
+| Name | Signature |
+|---|---|
+| `print` | `(value: Object): Object` |
+| `sqrt`, `sin`, `cos`, `exp` | `(x: Number): Number` |
+| `log` | `(base: Number, x: Number): Number` |
+| `rand` | `(): Number` |
+| `range` | `(min: Number, max: Number): Range` (min inclusive, max exclusive) |
+| `PI`, `E` | `Number` constants; they cannot be assigned |
+
+The builtin `Range` type (L925) has the properties `min`, `max` and `current`,
+and the methods `next(): Boolean` and `current(): Number`. It implements
+`Iterable` and `Number*`.
+
+The builtin types are `Object`, `Number`, `String`, `Boolean` and `Range`.
+`Number`, `String` and `Boolean` cannot be instantiated with `new`.
+
+**Decisions:**
+
+- `print` returns `Object`; the specification does not give its type.
+- `Object` has the methods `toString(): String`, `hash(): Number` and
+  `equals(value: Object): Boolean`, although the specification says it has no
+  public members (L512). They can be overridden with the same signature.
+- The builtin `Indexable` protocol (with `getIndex` and `setIndex`) backs
+  vector indexing; it is not in the specification.
+
+## Type checking
+
+`A` conforms to `B` (`A <= B`) when `A` is `B`, inherits from it, or implements
+it if `B` is a protocol. `Number`, `String` and `Boolean` only conform to
+themselves and `Object`.
+
+The type of an `if` is the lowest common ancestor of its branches, ultimately
+`Object` (L711). Values must conform to:
+
+- the annotation of the variable, property or loop variable they initialize;
+- the declared return type of their function or method;
+- the parameter they are passed to (in calls, `new`, `inherits` and `base`);
+- the type of the variable, property or vector element they are assigned to.
+
+## Type inference
+
+Inference runs before checking (L699):
+
+- **Variables and properties** without annotation take the type of their
+  initializer (L721). Assigning a value of another type later is an error; to
+  allow it, annotate the variable (`let a: Object = 1 in a := "s"`).
+- **Arguments** without annotation take the most specific type consistent with
+  their use in the body of their function (L723), never from the calls. For
+  example, in `function f(x) => x + 1`, `x` is a `Number`.
+- **Constructor arguments** are inferred from their use in the property
+  initializers and in the arguments passed to the parent (L724). If the methods
+  fix the type of a property, its initializer is refined with it.
+- **Return types** without annotation take the type of the body.
+- An untyped operand of `@` or `@@` is inferred as a `String` ("in principle,
+  only `String`" supports it, L769).
+- Functions can be recursive, and can depend on functions declared later.
+
+If a symbol's type cannot be inferred, it is an error (L703); the symbol must
+be annotated. For example, `function f(x) => x;` cannot infer `x`.
+
+Inferring `Object` is not an error: it is a legitimate result when the usage
+justifies it, such as an `if` with branches of unrelated types (L711), an
+argument only passed to `print` (L840), or a loop over a value annotated as
+`Iterable` (L965). Only symbols with no information at all fail.
+
+## Semantic errors
+
+The compiler reports, with their position:
+
+- undefined variables, functions, types and protocols; duplicated types,
+  functions, methods and arguments; inheritance cycles;
+- wrong number or type of arguments; calling something that is not callable;
+- values that do not conform to an annotation, a return type or an assigned
+  variable;
+- invalid operand types, non-`Boolean` conditions, iterating a non-iterable,
+  indexing a non-indexable or with a non-`Number`;
+- invalid assignment targets: `self`, `PI`, `E`, functions, methods and
+  anything that is not a variable, a property through `self` or a vector
+  element;
+- missing methods and properties, private properties used from outside their
+  type, methods used without calling them;
+- protocols that are instantiated or have untyped methods, inheriting from
+  `Number`, `String` or `Boolean`, overrides with another signature, `base`
+  without an inherited implementation;
+- symbols whose type cannot be inferred (only when there are no other errors,
+  since they are usually a consequence of them).
+
+## Not implemented
+
+- **Execution:** there is no interpreter or code generator, so `hulk run` does
+  not run programs. The specification proposes BANNER, a 3-address code, as an
+  optional intermediate representation (L31).
+- **Functors (partially):** passing a function or lambda where a protocol with
+  `invoke` declared by the program is expected (L1138), and inferring the
+  arguments of a lambda from that protocol.
+- **Lambda return annotations:** `(x: Number): Boolean => ...` (L1172).
+- **Protocol extension variance:** a protocol that redefines an inherited method
+  is not checked against the variance rules (L869).
+- **`Enumerable`:** the protocol with `iter()` and `for` over enumerables
+  (L990).
+- **Macros:** `def`, symbolic arguments, placeholders and `match` (L1224).
+- Identifiers starting with `_` are accepted, although the specification
+  requires a letter (L327).

@@ -1,0 +1,81 @@
+# rusty-hulk
+
+A compiler for HULK, the teaching language of MatCom (University of Havana),
+written in Rust. The language reference for this project is
+`docs/LANGUAGE.md`; the official specification is
+`pages/appendix-hulk-syntax.qmd` in https://github.com/matcom/hulk.
+
+## Commands
+
+```sh
+cargo build                      # regenerates the parser if the grammar changed
+cargo test                       # parser, semantic and internal tests
+cargo run -- compile file.hulk   # parse and type check a program
+cargo run                        # compiles ./main.hulk
+```
+
+Regenerating the parser takes about 35 seconds (the generated `grammar.rs` is
+~33 MB). `[profile.dev.build-override] opt-level = 3` in `Cargo.toml` keeps it
+from taking several minutes; do not remove it.
+
+## Layout
+
+```
+src/
+  hulk_parser/grammar.lalrpop   LALRPOP grammar (LR(1)), with error recovery
+  hulk_parser/helper.rs         AST builders used by the grammar
+  hulk_ast/                     AST: Node, Expr, DecType, DecFunc, DecVar...
+  hulk_visitor/                 NodeVisitor and ExprVisitor traits
+  hulk_semantic_check/
+    hulk_semantic_check.rs      pipeline (semantic_check, main_type)
+    semantic_context/           types, functions, variable scopes, builtins
+    semantic_visitor/           the visitors (see below)
+  hulk_compiler.rs              CLI commands (compile, run)
+tests/
+  parser_test.rs                parser tests
+  semantic_test.rs              semantic tests (error messages, inferred types)
+docs/LANGUAGE.md                the HULK dialect implemented, and its decisions
+```
+
+## Semantic pipeline
+
+`hulk_semantic_check::main_type` runs, in order:
+
+1. `TypeCollector`: registers type and protocol names.
+2. `FunctionCollector`: registers signatures, parents (`Object` by default) and
+   constructors. Then inheritance cycles are detected, inherited constructor
+   arguments are resolved and protocols are collected structurally.
+3. `TypeInference` (only if there were no errors so far), with three passes:
+   - `Collect`: declarations only.
+   - `Infer`: visits the strongly connected components of the dependency graph
+     (`dependency_graph.rs`, Tarjan) in dependency order, repeating each one
+     until its signatures stop changing (at most `MAX_ITERATIONS`).
+   - `Check`: one last visit; errors are only reported here (`report`). Errors
+     about types that cannot be inferred are only kept if there are no other
+     errors.
+
+Inference rules worth knowing before changing `type_inference.rs`:
+
+- Variable states (`InferenceState`) are `Equal`, `Parent` (lower bound),
+  `Child` (upper bound) and `Between(upper, lower)`; `replace` only moves them
+  monotonically, which is what makes the iteration terminate.
+- Arguments are inferred from their use in the body only, never from calls.
+- Return types only grow (joined with `minimum_subtype`).
+- Properties and methods live in separate namespaces: property states are in
+  `property_context`, methods in the type's functions.
+- `self` and `base` are not keywords; `is_method_self` tells the real `self`
+  from a variable that hides it.
+
+## Conventions
+
+- Error messages are plain sentences without a final period, e.g.
+  `Argument x of function f must be Number, got String`. Tests assert them
+  exactly, so update `tests/semantic_test.rs` when changing one.
+- Every semantic check gets a test, plus a test of a valid program that must
+  not report it (false positives matter as much as missed errors).
+- When the specification decides something, follow it and cite the line in
+  `docs/LANGUAGE.md`; when it does not, record the decision there.
+- Grammar changes must not introduce LR conflicts; prefer duplicating a
+  precedence level (see the `*Tail` rules) over ambiguity.
+- Commit messages are short and lowercase, describing the change.
+- Record user-visible changes in `CHANGELOG.md`.
