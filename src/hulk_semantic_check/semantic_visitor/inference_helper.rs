@@ -122,31 +122,34 @@ pub fn inference_function_call(
     args: &Vec<Expr>,
     args_type: &Vec<Option<HulkTypeRef>>,
 ) {
-    let args_name: Vec<String> = HulkFunction::get_args(f)
-        .iter()
-        .map(|arg| arg.clone().0)
-        .collect();
+    let params = HulkFunction::get_args(f);
 
-    if args.len() == args_name.len() {
-        for i in 0..args.len() {
-            let context = HulkFunction::get_var_context(f);
-            if let Some(arg) = args_type[i].clone() {
-                VarCollectorContext::set_variable_with_state(
-                    &context,
-                    args_name[i].as_str(),
-                    InferenceState::Parent(arg),
-                )
-            } else if let Some(type_v) =
-                VarCollectorContext::get_variable(&context, args_name[i].as_str())
-                    .and_then(|state| state.get_type())
-            {
-                inference_expr(
-                    type_context,
-                    current_context,
-                    &args[i],
-                    InferenceState::Child(type_v),
-                );
-            }
+    if args.len() != params.len() {
+        return;
+    }
+
+    // The arguments of a function are inferred only from its body, never from
+    // its calls. A call does refine the arguments of the caller: an untyped
+    // expression passed as a parameter is used as the type it accepts.
+    let var_context = HulkFunction::get_var_context(f);
+
+    for (i, (param, annotation)) in params.into_iter().enumerate() {
+        if args_type[i].is_some() {
+            continue;
+        }
+
+        let expected = annotation.or_else(|| {
+            VarCollectorContext::get_variable(&var_context, param.as_str())
+                .and_then(|state| state.upper_bound())
+        });
+
+        if let Some(expected) = expected {
+            inference_expr(
+                type_context,
+                current_context,
+                &args[i],
+                InferenceState::Child(expected),
+            );
         }
     }
 }

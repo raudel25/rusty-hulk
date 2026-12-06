@@ -82,7 +82,7 @@ impl<'a> TypeInference<'a> {
 
         self.pass = Pass::Infer;
 
-        let sccs = dependency_order(self.type_context, program);
+        let sccs = dependency_order(program);
 
         // Infer every component after the ones it depends on, repeating it
         // until its signatures stop changing.

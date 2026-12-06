@@ -267,15 +267,12 @@ mod tests {
     }
 
     #[test]
-    fn method_arguments_are_inferred_from_calls() {
+    fn method_arguments_are_not_inferred_from_calls() {
         let context = context_for("type A { f(y) => y; } new A().f(1);");
         let a = context.get_type("A").unwrap();
         let f = HulkType::get_function(&a, "f").unwrap();
 
-        assert_eq!(
-            state_type(&HulkFunction::get_var_context(&f), "y"),
-            Some("Number".to_string())
-        );
+        assert_eq!(state_type(&HulkFunction::get_var_context(&f), "y"), None);
     }
 
     #[test]
@@ -344,22 +341,21 @@ mod tests {
     }
 
     #[test]
-    fn inherits_arguments_are_inferred() {
+    fn arguments_passed_to_the_parent_are_inferred() {
         let context = context_for(
             "
-            type Animal(name) { }
-            type Dog(n: String) inherits Animal(n) { }
+            type Animal(name: String) { }
+            type Dog(n) inherits Animal(n) { }
             1;
             ",
         );
 
-        let animal = context.get_type("Animal").unwrap();
-        let f = HulkType::get_new_function(&animal).unwrap();
-        let name = VarCollectorContext::get_variable(&HulkFunction::get_var_context(&f), "name")
-            .unwrap()
-            .get_type()
-            .map(|t| HulkType::get_name(&t));
+        let dog = context.get_type("Dog").unwrap();
+        let f = HulkType::get_new_function(&dog).unwrap();
 
-        assert_eq!(name, Some("String".to_string()));
+        assert_eq!(
+            state_type(&HulkFunction::get_var_context(&f), "n"),
+            Some("String".to_string())
+        );
     }
 }

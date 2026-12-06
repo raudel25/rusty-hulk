@@ -322,8 +322,8 @@ fn late_refinement_inside_a_function() {
 }
 
 #[test]
-fn arguments_inferred_from_a_caller_declared_later() {
-    let code = "function g(x) => x; function f() => g(1); f();";
+fn caller_arguments_inferred_from_a_callee_declared_later() {
+    let code = "function f(y) => g(y); function g(x: Number) => x; f(1);";
 
     assert_eq!(main_type(code), Some("Number".to_string()));
 }
@@ -500,8 +500,8 @@ fn argument_type_inferred_from_the_body() {
 }
 
 #[test]
-fn untyped_argument_accepts_different_calls() {
-    assert!(semantic_errors("function g(x) => x; { g(1); g(\"a\"); };").is_empty());
+fn argument_used_as_object_accepts_different_calls() {
+    assert!(semantic_errors("function g(x) => print(x); { g(1); g(\"a\"); };").is_empty());
 }
 
 #[test]
@@ -764,8 +764,15 @@ fn uninferred_return_and_variable() {
 }
 
 #[test]
-fn arguments_inferred_from_calls_are_not_reported() {
-    assert!(semantic_errors("function f(x) => x; f(1);").is_empty());
+fn arguments_are_not_inferred_from_calls() {
+    // Spec: arguments are inferred from their use in the body only.
+    assert_eq!(
+        semantic_errors("function f(x) => x; f(1);"),
+        vec![
+            "Cannot infer the type of argument x of function f".to_string(),
+            "Cannot infer the return type of function f".to_string(),
+        ]
+    );
 }
 
 #[test]

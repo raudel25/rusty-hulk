@@ -1,7 +1,4 @@
 use crate::hulk_ast::{BinaryOp, DecType, DecVar, Expr, ImpType, Node, Span, UnaryOp};
-use crate::hulk_semantic_check::semantic_context::hulk_function::{HulkFunction, HulkFunctionRef};
-use crate::hulk_semantic_check::semantic_context::hulk_type::HulkType;
-use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
 use crate::hulk_visitor::ExprVisitor;
 use std::collections::{HashMap, HashSet};
 
@@ -9,11 +6,11 @@ use std::collections::{HashMap, HashSet};
 /// in strongly connected components of their dependency graph, ordered so
 /// that every component comes after the components it depends on.
 ///
-/// An edge u -> v means that inferring u needs the signatures of v. Callees
-/// with untyped arguments also depend on their callers, since the arguments of
-/// the calls refine them.
-pub fn dependency_order(context: &TypeCollectorContext, program: &Vec<Node>) -> Vec<Vec<usize>> {
-    let graph = build_graph(context, program);
+/// An edge u -> v means that inferring u needs the signatures of v. Arguments
+/// are inferred only from the body of their function, so callees never depend
+/// on their callers.
+pub fn dependency_order(program: &Vec<Node>) -> Vec<Vec<usize>> {
+    let graph = build_graph(program);
 
     Tarjan::new(&graph).sccs()
 }
@@ -24,7 +21,7 @@ enum Reference {
     Member(String),
 }
 
-fn build_graph(context: &TypeCollectorContext, program: &Vec<Node>) -> Vec<HashSet<usize>> {
+fn build_graph(program: &Vec<Node>) -> Vec<HashSet<usize>> {
     let mut functions: HashMap<String, usize> = HashMap::new();
     let mut types: HashMap<String, usize> = HashMap::new();
     let mut members: HashMap<String, Vec<usize>> = HashMap::new();
@@ -95,27 +92,17 @@ fn build_graph(context: &TypeCollectorContext, program: &Vec<Node>) -> Vec<HashS
             match reference {
                 Reference::Name(name) => {
                     if let Some(&v) = functions.get(&name) {
-                        let f = context.get_function(name.as_str());
-                        add_edges(&mut graph, u, v, f);
+                        graph[u].insert(v);
                     }
                 }
                 Reference::New(name) => {
                     if let Some(&v) = types.get(&name) {
-                        let f = context
-                            .get_type(name.as_str())
-                            .and_then(|t| HulkType::get_new_function(&t));
-                        add_edges(&mut graph, u, v, f);
+                        graph[u].insert(v);
                     }
                 }
                 Reference::Member(name) => {
                     for &v in members.get(&name).into_iter().flatten() {
-                        let f = match &program[v] {
-                            Node::Type { d, .. } => context
-                                .get_type(d.name())
-                                .and_then(|t| HulkType::get_function(&t, name.as_str())),
-                            _ => None,
-                        };
-                        add_edges(&mut graph, u, v, f);
+                        graph[u].insert(v);
                     }
                 }
             }
@@ -123,20 +110,6 @@ fn build_graph(context: &TypeCollectorContext, program: &Vec<Node>) -> Vec<HashS
     }
 
     graph
-}
-
-/// u depends on v. If v is called through f and f has untyped arguments, v
-/// also depends on u.
-fn add_edges(graph: &mut Vec<HashSet<usize>>, u: usize, v: usize, f: Option<HulkFunctionRef>) {
-    graph[u].insert(v);
-
-    let has_untyped_args = f
-        .map(|f| HulkFunction::get_args(&f).iter().any(|(_, t)| t.is_none()))
-        .unwrap_or(false);
-
-    if has_untyped_args {
-        graph[v].insert(u);
-    }
 }
 
 struct ReferenceCollector {
@@ -321,7 +294,6 @@ impl<'a> Tarjan<'a> {
 mod tests {
     use super::*;
     use crate::hulk_parser::parse_input;
-    use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::hulk_pre_defined_types;
 
     fn graph_of(edges: &[(usize, usize)], n: usize) -> Vec<HashSet<usize>> {
         let mut graph = vec![HashSet::new(); n];
@@ -342,39 +314,22 @@ mod tests {
     }
 
     #[test]
-    fn typed_calls_do_not_create_cycles() {
-        let program =
-            parse_input("function f(): Number => g(1); function g(x: Number): Number => x; f();")
-                .unwrap();
-        let mut context = TypeCollectorContext::new();
-        hulk_pre_defined_types(&mut context);
-        context.set_function(HulkFunction::new("f".to_string(), vec![], None));
-        context.set_function(HulkFunction::new(
-            "g".to_string(),
-            vec![("x".to_string(), context.get_hulk_type("Number"))],
-            None,
-        ));
+    fn callees_come_before_callers() {
+        let program = parse_input("function f() => g(1); function g(x) => x; f();").unwrap();
 
-        // g, then f, then main
-        assert_eq!(
-            dependency_order(&context, &program),
-            vec![vec![1], vec![0], vec![2]]
-        );
+        // g, then f, then main: g does not depend on its callers.
+        assert_eq!(dependency_order(&program), vec![vec![1], vec![0], vec![2]]);
     }
 
     #[test]
-    fn untyped_calls_join_caller_and_callee() {
-        let program = parse_input("function g(x) => x; function f() => g(1); f();").unwrap();
-        let mut context = TypeCollectorContext::new();
-        hulk_pre_defined_types(&mut context);
-        context.set_function(HulkFunction::new(
-            "g".to_string(),
-            vec![("x".to_string(), None)],
-            None,
-        ));
-        context.set_function(HulkFunction::new("f".to_string(), vec![], None));
+    fn recursion_is_one_component() {
+        let program = parse_input(
+            "function even(n) => if (n == 0) true else odd(n - 1);
+             function odd(n) => if (n == 0) false else even(n - 1);
+             even(2);",
+        )
+        .unwrap();
 
-        // f calls g, which has untyped arguments: f and g are one component
-        assert_eq!(dependency_order(&context, &program), vec![vec![0, 1], vec![2]]);
+        assert_eq!(dependency_order(&program), vec![vec![0, 1], vec![2]]);
     }
 }
