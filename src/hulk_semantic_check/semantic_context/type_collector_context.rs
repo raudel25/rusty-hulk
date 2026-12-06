@@ -96,6 +96,20 @@ impl TypeCollectorContext {
         self.functions.values().cloned().collect()
     }
 
+    /// Registers in every type the protocols it structurally implements.
+    pub fn collect_protocols_in_types(&self) {
+        for t in &self.get_types() {
+            for p in &self.get_protocols() {
+                if HulkType::has_protocol(t, HulkType::get_name(p).as_str()) {
+                    continue;
+                }
+                if HulkType::can_collect_protocol_in_type(t, p) {
+                    HulkType::set_protocol(&t, p.clone())
+                }
+            }
+        }
+    }
+
     pub fn set_function(&mut self, function_ref: HulkFunctionRef) {
         self.functions
             .insert(HulkFunction::get_name(&function_ref), function_ref);

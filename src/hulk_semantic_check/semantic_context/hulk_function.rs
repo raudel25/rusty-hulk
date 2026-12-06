@@ -89,13 +89,15 @@ impl HulkFunction {
             return false;
         }
 
-        for (i, param) in func_borrowed.args.iter().enumerate() {
-            if let Some(param_type) = &param.1 {
-                if !HulkType::is_subtype_of(&exprs[i], param_type) {
-                    return false;
-                }
-            } else {
-                return false;
+        for (i, (name, annotation)) in func_borrowed.args.iter().enumerate() {
+            let param_type = annotation.clone().or_else(|| {
+                VarCollectorContext::get_variable(&func_borrowed.var_context, name)
+                    .and_then(|state| state.get_type())
+            });
+
+            match param_type {
+                Some(param_type) if HulkType::is_subtype_of(&exprs[i], &param_type) => {}
+                _ => return false,
             }
         }
 

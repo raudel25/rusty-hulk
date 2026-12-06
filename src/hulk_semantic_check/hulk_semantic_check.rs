@@ -88,7 +88,7 @@ fn collect_functions(
 
     if errors.is_empty() {
         inherit_constructor_args(context, &inherits_constructor);
-        collect_protols_in_type(context);
+        context.collect_protocols_in_types();
         Ok(())
     } else {
         Err(errors)
@@ -177,18 +177,6 @@ fn inherit_constructor_args_of(
     }
 }
 
-fn collect_protols_in_type(context: &mut TypeCollectorContext) {
-    for t in &context.get_types() {
-        for p in &context.get_protocols() {
-            if HulkType::has_protocol(t, HulkType::get_name(p).as_str()) {
-                continue;
-            }
-            if HulkType::can_collect_protocol_in_type(t, p) {
-                HulkType::set_protocol(&t, p.clone())
-            }
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {

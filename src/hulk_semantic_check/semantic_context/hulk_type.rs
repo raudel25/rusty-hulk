@@ -146,6 +146,11 @@ impl HulkType {
         functions
     }
 
+    /// Functions declared in the type itself, without the inherited ones.
+    pub fn get_own_functions(type_ref: &HulkTypeRef) -> Vec<HulkFunctionRef> {
+        type_ref.borrow().functions.values().cloned().collect()
+    }
+
     pub fn set_function(type_ref: &HulkTypeRef, funcion: HulkFunctionRef) {
         type_ref
             .borrow_mut()

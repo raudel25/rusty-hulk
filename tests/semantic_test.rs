@@ -292,3 +292,53 @@ fn inferred_functions_implement_their_signature() {
 
     assert_eq!(main_type(code), Some("(Number)->Number".to_string()));
 }
+
+#[test]
+fn callee_declared_later() {
+    let code = "function f() => let y = g() in y; function g() => 1; f();";
+
+    assert_eq!(main_type(code), Some("Number".to_string()));
+}
+
+#[test]
+fn mutual_recursion() {
+    let code = "
+    function even(n) => if (n == 0) true else odd(n - 1);
+    function odd(n) => if (n == 0) false else even(n - 1);
+    even(4);
+    ";
+
+    assert_eq!(main_type(code), Some("Boolean".to_string()));
+}
+
+#[test]
+fn late_refinement_inside_a_function() {
+    let code = "function f(x) => let y = x in { x + 1; y; }; f(1);";
+
+    assert_eq!(main_type(code), Some("Number".to_string()));
+}
+
+#[test]
+fn arguments_inferred_from_a_caller_declared_later() {
+    let code = "function g(x) => x; function f() => g(1); f();";
+
+    assert_eq!(main_type(code), Some("Number".to_string()));
+}
+
+#[test]
+fn method_of_a_type_declared_later() {
+    let code = "
+    type A { get() => new B().value(); }
+    type B { value() => 42; }
+    new A().get();
+    ";
+
+    assert_eq!(main_type(code), Some("Number".to_string()));
+}
+
+#[test]
+fn growing_types_stabilize() {
+    let code = "function f(n) => if (n == 0) 1 else [f(n - 1)]; f(3);";
+
+    assert_eq!(main_type(code), Some("Object".to_string()));
+}

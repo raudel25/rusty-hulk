@@ -14,6 +14,7 @@ use crate::hulk_semantic_check::semantic_context::var_collector_context::{
 use crate::hulk_semantic_check::semantic_visitor::create_helper::{
     create_function_value, create_invoke, create_iterable, create_vector,
 };
+use crate::hulk_semantic_check::semantic_visitor::dependency_graph::dependency_order;
 use crate::hulk_semantic_check::semantic_visitor::inference_helper::{
     inference_binary_op, inference_binary_op_inner, inference_dec_var_expr, inference_expr,
     inference_function_call, inference_unary_op, inference_unary_op_inner,
@@ -32,6 +33,10 @@ pub struct TypeInference<'a> {
 pub const SYSTEM_TYPE: &str = "system";
 pub const NEW_FUNCTION: &str = "new";
 pub const SELF_VARIABLE: &str = "self";
+
+/// Safety bound on the iterations of a component; inference is monotone, so
+/// it should always stabilize before.
+const MAX_ITERATIONS: usize = 50;
 
 impl<'a> TypeInference<'a> {
     pub fn new(context: &'a mut TypeCollectorContext) -> Self {
@@ -56,19 +61,73 @@ impl<'a> TypeInference<'a> {
 
         self.recollect = false;
 
-        for node in program.iter().filter(|n| match n {
-            Node::Expression(_) => false,
-            _ => true,
-        }) {
-            self.visit_node(node);
+        // Infer every component after the ones it depends on, repeating it
+        // until its signatures stop changing.
+        for scc in dependency_order(self.type_context, program) {
+            for _ in 0..MAX_ITERATIONS {
+                let before = self.signatures();
+
+                for &i in &scc {
+                    self.visit_node(&program[i]);
+                }
+
+                self.type_context.collect_protocols_in_types();
+
+                if self.signatures() == before {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// What persists between visits: arguments, return types, constructors
+    /// and properties of the functions and user types.
+    fn signatures(&self) -> Vec<String> {
+        let describe_function = |name: &str, f: &HulkFunctionRef| {
+            let var_context = HulkFunction::get_var_context(f);
+            let args: Vec<String> = HulkFunction::get_args(f)
+                .into_iter()
+                .map(|(arg, _)| {
+                    VarCollectorContext::get_variable(&var_context, arg.as_str())
+                        .map(|state| state.describe())
+                        .unwrap_or_default()
+                })
+                .collect();
+            let return_type = HulkFunction::get_return_type(f)
+                .map(|t| HulkType::get_name(&t))
+                .unwrap_or_default();
+
+            format!("{}({})->{}", name, args.join(","), return_type)
+        };
+
+        let mut signatures: Vec<String> = self
+            .type_context
+            .get_functions()
+            .iter()
+            .map(|f| describe_function(HulkFunction::get_name(f).as_str(), f))
+            .collect();
+
+        // Generated and predefined types have no constructor.
+        for t in self.type_context.get_types() {
+            let Some(new_function) = HulkType::get_new_function(&t) else {
+                continue;
+            };
+            let type_name = HulkType::get_name(&t);
+
+            signatures.push(describe_function(type_name.as_str(), &new_function));
+
+            for f in HulkType::get_own_functions(&t) {
+                let name = format!("{}.{}", type_name, HulkFunction::get_name(&f));
+                signatures.push(describe_function(name.as_str(), &f));
+            }
+
+            for (name, state) in VarCollectorContext::get_variables(&HulkType::get_property_context(&t)) {
+                signatures.push(format!("{}.{}:{}", type_name, name, state.describe()));
+            }
         }
 
-        for node in program.iter().filter(|n| match n {
-            Node::Expression(_) => true,
-            _ => false,
-        }) {
-            self.visit_node(node);
-        }
+        signatures.sort();
+        signatures
     }
 
     fn visit_inherits_args(&mut self, current_type: &HulkTypeRef, inherits_args: &Vec<Expr>) {

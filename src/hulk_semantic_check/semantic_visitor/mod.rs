@@ -4,3 +4,4 @@ mod visit_helper;
 pub mod type_inference;
 mod inference_helper;
 pub mod create_helper;
+pub mod dependency_graph;

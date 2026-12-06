@@ -43,7 +43,12 @@ impl VarCollectorContext {
         context_ref: &VarCollectorContextRef,
         child: VarCollectorContextRef,
     ) {
-        context_ref.borrow_mut().children.push(child.clone());
+        let mut context_borrowed = context_ref.borrow_mut();
+
+        if !context_borrowed.children.iter().any(|c| Rc::ptr_eq(c, &child)) {
+            context_borrowed.children.push(child.clone());
+        }
+
         child.borrow_mut().parent = Some(context_ref.clone());
     }
 
@@ -145,6 +150,19 @@ impl Clone for InferenceState {
 }
 
 impl InferenceState {
+    /// Short description, used to detect when inference stops changing.
+    pub fn describe(&self) -> String {
+        let name = |t: &HulkTypeRef| HulkType::get_name(t);
+
+        match self {
+            InferenceState::Equal(t) => format!("={}", name(t)),
+            InferenceState::Parent(t) => format!(">={}", name(t)),
+            InferenceState::Child(t) => format!("<={}", name(t)),
+            InferenceState::Between(p, c) => format!("{}..{}", name(c), name(p)),
+            InferenceState::None => "?".to_string(),
+        }
+    }
+
     pub fn get_type(&self) -> Option<HulkTypeRef> {
         match self {
             InferenceState::Equal(type_ref)
