@@ -24,7 +24,7 @@ const GC_MIN_THRESHOLD: usize = 10_000;
 /// safepoint after an allocation, to find values it does not see as roots.
 pub fn run(program: &Program, out: &mut dyn Write, gc_stress: bool) -> Result<(), RuntimeError> {
     let mut vm = Vm::new(program, out, gc_stress);
-    vm.call(ENTRY, vec![], &Span::default())?;
+    vm.call(vm.callee(ENTRY), vec![], &Span::default())?;
     vm.out
         .flush()
         .map_err(|e| RuntimeError::new(format!("Cannot write the output: {}", e), Span::default()))
@@ -45,25 +45,65 @@ struct Frame {
     pending: Vec<Word>,
 }
 
-/// A function with its locals and labels resolved to positions.
+/// A function compiled for the machine: locals, labels, functions, methods,
+/// attributes and types resolved to positions when the program is loaded, so
+/// running it does no lookups by name.
 struct Loaded<'p> {
     function: &'p Function,
-    slots: HashMap<&'p str, usize>,
-    labels: HashMap<&'p str, usize>,
+    slots: usize,
+    code: Vec<Op<'p>>,
+}
+
+#[derive(Clone, Copy)]
+enum Callee<'p> {
+    Function(usize),
+    Native(&'p str),
+}
+
+/// An instruction with its operands as slots of the frame.
+enum Op<'p> {
+    Assign(usize, usize),
+    Const(usize, Word),
+    Binary(usize, BinaryOp, usize, usize),
+    Unary(usize, UnaryOp, usize),
+    Same(usize, usize, usize),
+    Nop,
+    Goto(usize),
+    IfGoto(usize, usize),
+    Return(usize),
+    Param(usize),
+    Call(usize, Callee<'p>),
+    /// The method id, an index into the method tables of the types.
+    VCall(usize, usize),
+    /// The type id, or the name of a type that does not exist.
+    Allocate(usize, Result<usize, &'p str>),
+    /// The position of the attribute: the same in every type that has it.
+    GetAttr(usize, usize, Result<usize, &'p str>),
+    SetAttr(usize, Result<usize, &'p str>, usize),
+    Array(usize, Result<usize, &'p str>, usize),
+    GetIndex(usize, usize, usize),
+    SetIndex(usize, usize, usize),
+    Length(usize, usize),
+    IsType(usize, usize, &'p str),
+    Cast(usize, usize, &'p str),
+    Print(usize),
 }
 
 struct VmType<'p> {
     def: &'p TypeDef,
-    attributes: HashMap<&'p str, usize>,
-    methods: HashMap<&'p str, &'p str>,
+    /// Indexed by method id.
+    methods: Vec<Option<Callee<'p>>>,
     conforms: HashSet<&'p str>,
 }
 
 struct Vm<'p, 'o> {
-    functions: HashMap<&'p str, Rc<Loaded<'p>>>,
+    functions: Vec<Rc<Loaded<'p>>>,
     types: Vec<VmType<'p>>,
     type_ids: HashMap<&'p str, usize>,
-    data: HashMap<&'p str, Word>,
+    method_ids: HashMap<&'p str, usize>,
+    method_names: Vec<&'p str>,
+    /// The string literals, which are roots.
+    data: Vec<Word>,
     heap: Vec<HeapObject>,
     /// Slots of the heap freed by the garbage collector.
     free: Vec<usize>,
@@ -95,54 +135,71 @@ fn null_error<T>(span: &Span) -> Result<T, RuntimeError> {
 
 impl<'p, 'o> Vm<'p, 'o> {
     fn new(program: &'p Program, out: &'o mut dyn Write, gc_stress: bool) -> Self {
-        let functions = program
+        let function_ids: HashMap<&str, usize> = program
             .functions
             .iter()
-            .map(|f| {
-                let slots = f
-                    .params
-                    .iter()
-                    .chain(&f.locals)
-                    .enumerate()
-                    .map(|(i, name)| (name.as_str(), i))
-                    .collect();
-                let labels = f
-                    .body
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, instr)| match &instr.kind {
-                        InstrKind::Label(label) => Some((label.as_str(), i)),
-                        _ => None,
-                    })
-                    .collect();
-                (f.name.as_str(), Rc::new(Loaded { function: f, slots, labels }))
-            })
+            .enumerate()
+            .map(|(i, f)| (f.name.as_str(), i))
             .collect();
+        let callee = |label: &'p str| match function_ids.get(label) {
+            Some(i) => Callee::Function(*i),
+            None => Callee::Native(label),
+        };
+
+        // Every method name gets an id, for the method tables.
+        let mut method_names: Vec<&str> = vec![];
+        let add_method = |name: &'p str, names: &mut Vec<&'p str>| {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        };
+        for name in [TO_STRING_FUNCTION, EQUALS_FUNCTION, HASH_FUNCTION] {
+            add_method(name, &mut method_names);
+        }
+        for t in &program.types {
+            for (name, _) in &t.methods {
+                add_method(name, &mut method_names);
+            }
+        }
+        for f in &program.functions {
+            for instr in &f.body {
+                if let InstrKind::VCall { method, .. } = &instr.kind {
+                    add_method(method, &mut method_names);
+                }
+            }
+        }
+        let method_ids: HashMap<&str, usize> =
+            method_names.iter().enumerate().map(|(i, n)| (*n, i)).collect();
 
         let types: Vec<VmType> = program
             .types
             .iter()
-            .map(|def| VmType {
-                def,
-                attributes: def
-                    .attributes
-                    .iter()
-                    .enumerate()
-                    .map(|(i, a)| (a.as_str(), i))
-                    .collect(),
-                methods: def
-                    .methods
-                    .iter()
-                    .map(|(name, label)| (name.as_str(), label.as_str()))
-                    .collect(),
-                conforms: def.conforms.iter().map(String::as_str).collect(),
+            .map(|def| {
+                let mut methods = vec![None; method_names.len()];
+                for (name, label) in &def.methods {
+                    methods[method_ids[name.as_str()]] = Some(callee(label));
+                }
+                VmType {
+                    def,
+                    methods,
+                    conforms: def.conforms.iter().map(String::as_str).collect(),
+                }
             })
             .collect();
-        let type_ids = types
+        let type_ids: HashMap<&str, usize> = types
             .iter()
             .enumerate()
             .map(|(i, t)| (t.def.name.as_str(), i))
             .collect();
+
+        // An attribute has the same position in every type that has it, since
+        // inherited attributes come first.
+        let mut attributes: HashMap<&str, usize> = HashMap::new();
+        for t in &program.types {
+            for (i, attribute) in t.attributes.iter().enumerate() {
+                attributes.insert(attribute, i);
+            }
+        }
 
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -151,10 +208,12 @@ impl<'p, 'o> Vm<'p, 'o> {
             | 1;
 
         let mut vm = Vm {
-            functions,
+            functions: vec![],
             types,
             type_ids,
-            data: HashMap::new(),
+            method_ids,
+            method_names,
+            data: vec![],
             heap: vec![],
             free: vec![],
             frames: vec![],
@@ -166,23 +225,106 @@ impl<'p, 'o> Vm<'p, 'o> {
             depth: 0,
             seed,
         };
+
+        let mut data: HashMap<&str, Word> = HashMap::new();
         for (label, value) in &program.data {
             let word = vm.alloc_string(value.clone());
-            vm.data.insert(label, word);
+            data.insert(label, word);
+            vm.data.push(word);
         }
+
+        let type_id = |name: &'p str| vm.type_ids.get(name).copied().ok_or(name);
+        let attribute = |name: &'p str| attributes.get(name).copied().ok_or(name);
+        let functions = program
+            .functions
+            .iter()
+            .map(|f| {
+                let slots: HashMap<&str, usize> = f
+                    .params
+                    .iter()
+                    .chain(&f.locals)
+                    .enumerate()
+                    .map(|(i, name)| (name.as_str(), i))
+                    .collect();
+                let labels: HashMap<&str, usize> = f
+                    .body
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, instr)| match &instr.kind {
+                        InstrKind::Label(label) => Some((label.as_str(), i)),
+                        _ => None,
+                    })
+                    .collect();
+                let slot = |name: &String| slots[name.as_str()];
+
+                let code = f
+                    .body
+                    .iter()
+                    .map(|instr| match &instr.kind {
+                        InstrKind::Assign { dst, src } => Op::Assign(slot(dst), slot(src)),
+                        InstrKind::Number { dst, value } => Op::Const(slot(dst), Word::number(*value)),
+                        InstrKind::Boolean { dst, value } => Op::Const(slot(dst), Word::boolean(*value)),
+                        InstrKind::Null { dst } => Op::Const(slot(dst), Word::NULL),
+                        InstrKind::Load { dst, label } => Op::Const(slot(dst), data[label.as_str()]),
+                        InstrKind::Binary { dst, op, lhs, rhs } => {
+                            Op::Binary(slot(dst), *op, slot(lhs), slot(rhs))
+                        }
+                        InstrKind::Unary { dst, op, src } => Op::Unary(slot(dst), *op, slot(src)),
+                        InstrKind::Same { dst, lhs, rhs } => Op::Same(slot(dst), slot(lhs), slot(rhs)),
+                        InstrKind::Label(_) => Op::Nop,
+                        InstrKind::Goto(label) => Op::Goto(labels[label.as_str()]),
+                        InstrKind::IfGoto { cond, label } => Op::IfGoto(slot(cond), labels[label.as_str()]),
+                        InstrKind::Return(value) => Op::Return(slot(value)),
+                        InstrKind::Param(value) => Op::Param(slot(value)),
+                        InstrKind::Call { dst, function } => Op::Call(slot(dst), callee(function)),
+                        InstrKind::VCall { dst, method, .. } => {
+                            Op::VCall(slot(dst), vm.method_ids[method.as_str()])
+                        }
+                        InstrKind::Allocate { dst, type_name } => Op::Allocate(slot(dst), type_id(type_name)),
+                        InstrKind::GetAttr { dst, object, attribute: a } => {
+                            Op::GetAttr(slot(dst), slot(object), attribute(a))
+                        }
+                        InstrKind::SetAttr { object, attribute: a, value } => {
+                            Op::SetAttr(slot(object), attribute(a), slot(value))
+                        }
+                        InstrKind::Array { dst, type_name, size } => {
+                            Op::Array(slot(dst), type_id(type_name), slot(size))
+                        }
+                        InstrKind::GetIndex { dst, vector, index } => {
+                            Op::GetIndex(slot(dst), slot(vector), slot(index))
+                        }
+                        InstrKind::SetIndex { vector, index, value } => {
+                            Op::SetIndex(slot(vector), slot(index), slot(value))
+                        }
+                        InstrKind::Length { dst, vector } => Op::Length(slot(dst), slot(vector)),
+                        InstrKind::IsType { dst, value, type_name } => {
+                            Op::IsType(slot(dst), slot(value), type_name)
+                        }
+                        InstrKind::Cast { dst, value, type_name } => Op::Cast(slot(dst), slot(value), type_name),
+                        InstrKind::Print(value) => Op::Print(slot(value)),
+                    })
+                    .collect();
+
+                Rc::new(Loaded { function: f, slots: slots.len(), code })
+            })
+            .collect();
+        vm.functions = functions;
         vm
     }
 
     // Calls
 
-    fn call(&mut self, label: &str, args: Vec<Word>, span: &Span) -> Result<Word, RuntimeError> {
-        let Some(loaded) = self.functions.get(label).cloned() else {
-            // The arguments of a native are roots while it runs: it may call
-            // back into CIL code, like toString().
-            self.frames.push(Frame { locals: args.clone(), pending: vec![] });
-            let result = self.native(label, args, span);
-            self.frames.pop();
-            return result;
+    fn call(&mut self, callee: Callee<'p>, args: Vec<Word>, span: &Span) -> Result<Word, RuntimeError> {
+        let loaded = match callee {
+            Callee::Function(i) => self.functions[i].clone(),
+            Callee::Native(label) => {
+                // The arguments of a native are roots while it runs: it may
+                // call back into CIL code, like toString().
+                self.frames.push(Frame { locals: args.clone(), pending: vec![] });
+                let result = self.native(label, args, span);
+                self.frames.pop();
+                return result;
+            }
         };
 
         if self.depth >= MAX_DEPTH {
@@ -194,24 +336,28 @@ impl<'p, 'o> Vm<'p, 'o> {
         result
     }
 
-    fn execute(&mut self, loaded: &Loaded<'p>, args: Vec<Word>) -> Result<Word, RuntimeError> {
-        let mut locals = vec![Word::NULL; loaded.slots.len()];
-        for (slot, arg) in locals.iter_mut().zip(args) {
-            *slot = arg;
-        }
-
-        self.frames.push(Frame { locals, pending: vec![] });
+    fn execute(&mut self, loaded: &Loaded<'p>, mut args: Vec<Word>) -> Result<Word, RuntimeError> {
+        args.resize(loaded.slots, Word::NULL);
+        self.frames.push(Frame { locals: args, pending: vec![] });
         let result = self.run_body(loaded);
         self.frames.pop();
         result
+    }
+
+    /// The function or native with this label.
+    fn callee(&self, label: &'p str) -> Callee<'p> {
+        match self.functions.iter().position(|f| f.function.name == label) {
+            Some(i) => Callee::Function(i),
+            None => Callee::Native(label),
+        }
     }
 
     fn frame(&mut self) -> &mut Frame {
         self.frames.last_mut().unwrap()
     }
 
-    fn local(&self, loaded: &Loaded<'p>, name: &str) -> Word {
-        self.frames.last().unwrap().locals[loaded.slots[name]]
+    fn get(&self, slot: usize) -> Word {
+        self.frames.last().unwrap().locals[slot]
     }
 
     fn run_body(&mut self, loaded: &Loaded<'p>) -> Result<Word, RuntimeError> {
@@ -219,103 +365,92 @@ impl<'p, 'o> Vm<'p, 'o> {
         let no_span = Span::default();
         let mut pc = 0;
 
-        while pc < body.len() {
+        while pc < loaded.code.len() {
             // A safepoint: between two instructions every live value is in
             // a frame.
             if self.gc_pending {
                 self.collect();
             }
 
-            let instr = &body[pc];
-            let span = instr.span.as_ref().unwrap_or(&no_span);
+            let span = body[pc].span.as_ref().unwrap_or(&no_span);
+            let op = &loaded.code[pc];
             pc += 1;
 
-            let (dst, value) = match &instr.kind {
-                InstrKind::Assign { dst, src } => (dst, self.local(loaded, src)),
-                InstrKind::Number { dst, value } => (dst, Word::number(*value)),
-                InstrKind::Boolean { dst, value } => (dst, Word::boolean(*value)),
-                InstrKind::Null { dst } => (dst, Word::NULL),
-                InstrKind::Load { dst, label } => (dst, self.data[label.as_str()]),
-                InstrKind::Binary { dst, op, lhs, rhs } => {
-                    (dst, self.binary(*op, self.local(loaded, lhs), self.local(loaded, rhs), span)?)
-                }
-                InstrKind::Unary { dst, op, src } => {
-                    let value = self.local(loaded, src);
+            let (dst, value) = match *op {
+                Op::Assign(dst, src) => (dst, self.get(src)),
+                Op::Const(dst, word) => (dst, word),
+                Op::Binary(dst, op, lhs, rhs) => (dst, self.binary(op, self.get(lhs), self.get(rhs), span)?),
+                Op::Unary(dst, op, src) => {
+                    let value = self.get(src);
                     let result = match op {
                         UnaryOp::Negate => Word::number(-self.number(value, span)?),
                         UnaryOp::Not => Word::boolean(!self.boolean(value, span)?),
                     };
                     (dst, result)
                 }
-                InstrKind::Same { dst, lhs, rhs } => {
-                    (dst, Word::boolean(self.same(self.local(loaded, lhs), self.local(loaded, rhs))))
-                }
-                InstrKind::Label(_) => continue,
-                InstrKind::Goto(label) => {
-                    pc = loaded.labels[label.as_str()];
+                Op::Same(dst, lhs, rhs) => (dst, Word::boolean(self.same(self.get(lhs), self.get(rhs)))),
+                Op::Nop => continue,
+                Op::Goto(target) => {
+                    pc = target;
                     continue;
                 }
-                InstrKind::IfGoto { cond, label } => {
-                    if self.boolean(self.local(loaded, cond), span)? {
-                        pc = loaded.labels[label.as_str()];
+                Op::IfGoto(cond, target) => {
+                    if self.boolean(self.get(cond), span)? {
+                        pc = target;
                     }
                     continue;
                 }
-                InstrKind::Return(value) => return Ok(self.local(loaded, value)),
-                InstrKind::Param(value) => {
-                    let value = self.local(loaded, value);
+                Op::Return(value) => return Ok(self.get(value)),
+                Op::Param(value) => {
+                    let value = self.get(value);
                     self.frame().pending.push(value);
                     continue;
                 }
-                InstrKind::Call { dst, function } => {
+                Op::Call(dst, callee) => {
                     let args = std::mem::take(&mut self.frame().pending);
-                    (dst, self.call(function, args, span)?)
+                    (dst, self.call(callee, args, span)?)
                 }
-                InstrKind::VCall { dst, method, .. } => {
+                Op::VCall(dst, method) => {
                     let args = std::mem::take(&mut self.frame().pending);
                     (dst, self.vcall(method, args, span)?)
                 }
-                InstrKind::Allocate { dst, type_name } => {
-                    let type_id = self.type_id(type_name, span)?;
+                Op::Allocate(dst, type_id) => {
+                    let type_id = self.type_id(type_id, span)?;
                     let size = self.types[type_id].def.attributes.len();
                     (dst, self.alloc(HeapObject::Object { type_id, attributes: vec![Word::NULL; size] }))
                 }
-                InstrKind::GetAttr { dst, object, attribute } => {
-                    let (pointer, index) = self.attribute(self.local(loaded, object), attribute, span)?;
+                Op::GetAttr(dst, object, attribute) => {
+                    let (pointer, index) = self.attribute(self.get(object), attribute, span)?;
                     let HeapObject::Object { attributes, .. } = &self.heap[pointer] else { unreachable!() };
                     (dst, attributes[index])
                 }
-                InstrKind::SetAttr { object, attribute, value } => {
-                    let (pointer, index) = self.attribute(self.local(loaded, object), attribute, span)?;
-                    let value = self.local(loaded, value);
+                Op::SetAttr(object, attribute, value) => {
+                    let (pointer, index) = self.attribute(self.get(object), attribute, span)?;
+                    let value = self.get(value);
                     let HeapObject::Object { attributes, .. } = &mut self.heap[pointer] else { unreachable!() };
                     attributes[index] = value;
                     continue;
                 }
-                InstrKind::Array { dst, type_name, size } => {
-                    let type_id = self.type_id(type_name, span)?;
-                    let size = self.number(self.local(loaded, size), span)? as usize;
+                Op::Array(dst, type_id, size) => {
+                    let type_id = self.type_id(type_id, span)?;
+                    let size = self.number(self.get(size), span)? as usize;
                     (dst, self.alloc(HeapObject::Vector { type_id, items: vec![Word::NULL; size], cursor: -1 }))
                 }
-                InstrKind::GetIndex { dst, vector, index } => {
-                    (dst, self.get_index(self.local(loaded, vector), self.local(loaded, index), span)?)
-                }
-                InstrKind::SetIndex { vector, index, value } => {
-                    let (pointer, i) = self.index(self.local(loaded, vector), self.local(loaded, index), span)?;
-                    let value = self.local(loaded, value);
+                Op::GetIndex(dst, vector, index) => (dst, self.get_index(self.get(vector), self.get(index), span)?),
+                Op::SetIndex(vector, index, value) => {
+                    let (pointer, i) = self.index(self.get(vector), self.get(index), span)?;
+                    let value = self.get(value);
                     let HeapObject::Vector { items, .. } = &mut self.heap[pointer] else { unreachable!() };
                     items[i] = value;
                     continue;
                 }
-                InstrKind::Length { dst, vector } => {
-                    let items = self.vector_items(self.local(loaded, vector), span)?;
+                Op::Length(dst, vector) => {
+                    let items = self.vector_items(self.get(vector), span)?;
                     (dst, Word::number(items.len() as f64))
                 }
-                InstrKind::IsType { dst, value, type_name } => {
-                    (dst, Word::boolean(self.conforms(self.local(loaded, value), type_name)))
-                }
-                InstrKind::Cast { dst, value, type_name } => {
-                    let value = self.local(loaded, value);
+                Op::IsType(dst, value, type_name) => (dst, Word::boolean(self.conforms(self.get(value), type_name))),
+                Op::Cast(dst, value, type_name) => {
+                    let value = self.get(value);
                     if !self.conforms(value, type_name) {
                         return error(
                             format!("Cannot cast {} to {}", self.type_name(value), type_name),
@@ -324,8 +459,8 @@ impl<'p, 'o> Vm<'p, 'o> {
                     }
                     (dst, value)
                 }
-                InstrKind::Print(value) => {
-                    let text = self.to_string(self.local(loaded, value), span)?;
+                Op::Print(value) => {
+                    let text = self.to_string(self.get(value), span)?;
                     writeln!(self.out, "{}", text).map_err(|e| {
                         RuntimeError::new(format!("Cannot write the output: {}", e), span.clone())
                     })?;
@@ -333,30 +468,29 @@ impl<'p, 'o> Vm<'p, 'o> {
                 }
             };
 
-            let slot = loaded.slots[dst.as_str()];
-            self.frame().locals[slot] = value;
+            self.frame().locals[dst] = value;
         }
 
         Ok(Word::NULL)
     }
 
-    /// Calls `method` on the first argument, by its dynamic type.
-    fn vcall(&mut self, method: &str, args: Vec<Word>, span: &Span) -> Result<Word, RuntimeError> {
+    /// Calls the method with id `method` on the first argument, by its
+    /// dynamic type.
+    fn vcall(&mut self, method: usize, args: Vec<Word>, span: &Span) -> Result<Word, RuntimeError> {
         let receiver = args[0];
-        // null only has the methods of Object.
-        let object_method = [TO_STRING_FUNCTION, EQUALS_FUNCTION, HASH_FUNCTION].contains(&method);
-        if receiver.is_null() && !object_method {
+        // null only has the methods of Object, whose ids are 0 to 2.
+        if receiver.is_null() && method > 2 {
             return null_error(span);
         }
 
-        let t = &self.types[self.dynamic_type(receiver)];
-        match t.methods.get(method) {
-            Some(label) => {
-                let label: &'p str = label;
-                self.call(label, args, span)
-            }
+        match self.types[self.dynamic_type(receiver)].methods[method] {
+            Some(callee) => self.call(callee, args, span),
             None => error(
-                format!("Method {} is not defined in {}", method, self.type_name(receiver)),
+                format!(
+                    "Method {} is not defined in {}",
+                    self.method_names[method],
+                    self.type_name(receiver)
+                ),
                 span,
             ),
         }
@@ -392,7 +526,7 @@ impl<'p, 'o> Vm<'p, 'o> {
             .frames
             .iter()
             .flat_map(|f| f.locals.iter().chain(&f.pending))
-            .chain(self.data.values())
+            .chain(&self.data)
             .filter_map(|w| w.as_pointer())
             .collect();
 
@@ -427,10 +561,10 @@ impl<'p, 'o> Vm<'p, 'o> {
         self.alloc(HeapObject::Str(s))
     }
 
-    fn type_id(&self, name: &str, span: &Span) -> Result<usize, RuntimeError> {
-        match self.type_ids.get(name) {
-            Some(id) => Ok(*id),
-            None => error(format!("Type {} is not defined", name), span),
+    fn type_id(&self, type_id: Result<usize, &str>, span: &Span) -> Result<usize, RuntimeError> {
+        match type_id {
+            Ok(id) => Ok(id),
+            Err(name) => error(format!("Type {} is not defined", name), span),
         }
     }
 
@@ -551,18 +685,25 @@ impl<'p, 'o> Vm<'p, 'o> {
                 Ok(format!("[{}]", parts.join(", ")))
             }
             HeapObject::Object { .. } => {
-                let text = self.vcall(TO_STRING_FUNCTION, vec![word], span)?;
+                let to_string = self.method_ids[TO_STRING_FUNCTION];
+                let text = self.vcall(to_string, vec![word], span)?;
                 self.to_string(text, span)
             }
             HeapObject::Free => freed(word),
         }
     }
 
-    fn attribute(&self, object: Word, attribute: &str, span: &Span) -> Result<(usize, usize), RuntimeError> {
-        if let Some(pointer) = object.as_pointer() {
-            if let HeapObject::Object { type_id, .. } = &self.heap[pointer] {
-                if let Some(index) = self.types[*type_id].attributes.get(attribute) {
-                    return Ok((pointer, *index));
+    /// The object and the position of one of its attributes.
+    fn attribute(
+        &self,
+        object: Word,
+        attribute: Result<usize, &str>,
+        span: &Span,
+    ) -> Result<(usize, usize), RuntimeError> {
+        if let (Some(pointer), Ok(index)) = (object.as_pointer(), attribute) {
+            if let HeapObject::Object { attributes, .. } = &self.heap[pointer] {
+                if index < attributes.len() {
+                    return Ok((pointer, index));
                 }
             }
         }
@@ -570,7 +711,7 @@ impl<'p, 'o> Vm<'p, 'o> {
             return null_error(span);
         }
         error(
-            format!("Attribute {} is not defined in {}", attribute, self.type_name(object)),
+            format!("Attribute {:?} is not defined in {}", attribute, self.type_name(object)),
             span,
         )
     }
@@ -722,7 +863,7 @@ mod tests {
 
         let mut out = vec![];
         let mut vm = Vm::new(&cil, &mut out, false);
-        vm.call(ENTRY, vec![], &Span::default()).expect("runtime error");
+        vm.call(vm.callee(ENTRY), vec![], &Span::default()).expect("runtime error");
         let size = vm.heap.len();
         drop(vm);
 
