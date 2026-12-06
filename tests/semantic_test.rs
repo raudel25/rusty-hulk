@@ -1,3 +1,5 @@
+use rusty_hulk::hulk_ast::{Expr, Node};
+use rusty_hulk::hulk_semantic_check::checked_program::{Call, TypeLayout};
 use rusty_hulk::{hulk_parser, hulk_semantic_check};
 
 const ANIMALS: &str = "
@@ -1186,6 +1188,237 @@ fn untyped_lambda_with_a_wrong_body() {
         &code,
         "Argument filter of function count_when must be NumberFilter, got (Number) -> String",
     );
+}
+
+// Checked program
+
+/// Every expression of the program with its source text, outermost first.
+fn expressions<'a>(program: &'a Vec<Node>, code: &str) -> Vec<(String, &'a Expr)> {
+    struct Collector<'a, 'c> {
+        code: &'c str,
+        found: Vec<(String, &'a Expr)>,
+    }
+
+    impl<'a, 'c> Collector<'a, 'c> {
+        fn expr(&mut self, e: &'a Expr) {
+            let span = e.span();
+            self.found
+                .push((self.code[span.start..span.end].to_string(), e));
+
+            match e {
+                Expr::Vector(items, _) | Expr::Block { exprs: items, .. } => {
+                    items.iter().for_each(|i| self.expr(i))
+                }
+                Expr::BinaryOp { lhs, rhs, .. } => {
+                    self.expr(lhs);
+                    self.expr(rhs);
+                }
+                Expr::UnaryOp { expr, .. }
+                | Expr::Property { expr, .. }
+                | Expr::As { expr, .. }
+                | Expr::Is { expr, .. }
+                | Expr::Lambda { expr, .. } => self.expr(expr),
+                Expr::FunctionCall { invoke, args, .. } => {
+                    self.expr(invoke);
+                    args.iter().for_each(|a| self.expr(a));
+                }
+                Expr::NewType { args, .. } => args.iter().for_each(|a| self.expr(a)),
+                Expr::IfElse {
+                    condition,
+                    then_branch,
+                    else_branch,
+                    ..
+                } => {
+                    self.expr(condition);
+                    self.expr(then_branch);
+                    self.expr(else_branch);
+                }
+                Expr::Let { variables, expr, .. } => {
+                    variables.iter().for_each(|(_, v)| self.expr(v));
+                    self.expr(expr);
+                }
+                Expr::Assign { expr_set, expr, .. } => {
+                    self.expr(expr_set);
+                    self.expr(expr);
+                }
+                Expr::Index { expr_arr, expr, .. } => {
+                    self.expr(expr_arr);
+                    self.expr(expr);
+                }
+                Expr::For { iterable, expr, .. } | Expr::VecExpr { iterable, expr, .. } => {
+                    self.expr(iterable);
+                    self.expr(expr);
+                }
+                Expr::While { condition, expr, .. } => {
+                    self.expr(condition);
+                    self.expr(expr);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let mut collector = Collector { code, found: vec![] };
+    for node in program {
+        match node {
+            Node::Expression(e) => collector.expr(e),
+            Node::Function { body, .. } => collector.expr(body),
+            Node::Type { functions, .. } => {
+                for f in functions {
+                    if let Node::Function { body, .. } = f {
+                        collector.expr(body);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    collector.found
+}
+
+fn expression_type(code: &str, source: &str) -> String {
+    let program = hulk_parser::parse_input(code).expect("parser errors");
+    let checked = hulk_semantic_check::check(&program).expect("semantic errors");
+
+    let (_, expr) = expressions(&program, code)
+        .into_iter()
+        .find(|(text, _)| text == source)
+        .unwrap_or_else(|| panic!("no expression {}", source));
+
+    checked.expr_type(expr).cloned().expect("expression without type")
+}
+
+fn call_of(code: &str, source: &str) -> Call {
+    let program = hulk_parser::parse_input(code).expect("parser errors");
+    let checked = hulk_semantic_check::check(&program).expect("semantic errors");
+
+    let (_, expr) = expressions(&program, code)
+        .into_iter()
+        .find(|(text, e)| text == source && matches!(e, Expr::FunctionCall { .. }))
+        .unwrap_or_else(|| panic!("no call {}", source));
+
+    checked.call(expr).cloned().expect("call without resolution")
+}
+
+fn layout_of(code: &str, name: &str) -> TypeLayout {
+    let program = hulk_parser::parse_input(code).expect("parser errors");
+    let checked = hulk_semantic_check::check(&program).expect("semantic errors");
+
+    checked.layout(name).cloned().expect("type without layout")
+}
+
+#[test]
+fn checked_expression_types() {
+    let code = format!(
+        "{} let x = 1 in if (x > 0) new Dog() else new Cat();",
+        ANIMALS
+    );
+
+    assert_eq!(expression_type(&code, "1"), "Number");
+    assert_eq!(expression_type(&code, "x > 0"), "Boolean");
+    assert_eq!(expression_type(&code, "new Dog()"), "Dog");
+    assert_eq!(
+        expression_type(&code, "if (x > 0) new Dog() else new Cat()"),
+        "Animal"
+    );
+    assert_eq!(expression_type("[1, 2];", "[1, 2]"), "Number[]");
+    assert_eq!(
+        expression_type("(x: Number) => x > 0;", "(x: Number) => x > 0"),
+        "(Number) -> Boolean"
+    );
+}
+
+#[test]
+fn checked_calls() {
+    let code = "
+        type A { m(): Number => 1; }
+        type B inherits A { m(): Number => base() + 1; }
+        function f(x: Number): Number => x;
+        let g = (y: Number) => y, b = new B() in print(f(g(b.m())));
+    ";
+
+    assert_eq!(call_of(code, "f(g(b.m()))"), Call::Function("f".to_string()));
+    assert_eq!(call_of(code, "print(f(g(b.m())))"), Call::Builtin("print".to_string()));
+    assert_eq!(call_of(code, "g(b.m())"), Call::Value);
+    assert_eq!(
+        call_of(code, "b.m()"),
+        Call::Method {
+            receiver_type: "B".to_string(),
+            method: "m".to_string()
+        }
+    );
+    assert_eq!(
+        call_of(code, "base()"),
+        Call::Base {
+            implementation: "A".to_string(),
+            method: "m".to_string()
+        }
+    );
+}
+
+#[test]
+fn hidden_functions_are_called_as_values() {
+    let code = "function f(x: Number): Number => x; let f = (y: Number) => y * 2 in f(1);";
+
+    assert_eq!(call_of(code, "f(1)"), Call::Value);
+}
+
+#[test]
+fn layouts_keep_inherited_positions() {
+    let code = "
+        type A(x: Number) { a = x; b = \"s\"; f(): Number => 1; g(): Number => 2; }
+        type B inherits A { c = true; g(): Number => 3; h(): Number => 4; }
+        1;
+    ";
+    let b = layout_of(code, "B");
+
+    let attributes: Vec<(&str, &str, &str)> = b
+        .attributes
+        .iter()
+        .map(|a| (a.owner.as_str(), a.name.as_str(), a.type_name.as_str()))
+        .collect();
+    assert_eq!(
+        attributes,
+        vec![("A", "a", "Number"), ("A", "b", "String"), ("B", "c", "Boolean")]
+    );
+
+    let methods: Vec<(&str, &str)> = b
+        .methods
+        .iter()
+        .map(|m| (m.name.as_str(), m.implementation.as_str()))
+        .collect();
+    assert_eq!(
+        methods,
+        vec![
+            ("equals", "Object"),
+            ("hash", "Object"),
+            ("toString", "Object"),
+            ("f", "A"),
+            ("g", "B"),
+            ("h", "B"),
+        ]
+    );
+
+    assert_eq!(b.parent, Some("A".to_string()));
+    assert_eq!(b.constructor, vec![("x".to_string(), "Number".to_string())]);
+}
+
+#[test]
+fn layouts_record_conformance() {
+    let code = format!(
+        "{} protocol Speaker {{ speak(): String; }} 1;",
+        ANIMALS
+    );
+    let dog = layout_of(&code, "Dog");
+
+    for t in ["Dog", "Animal", "Object", "Speaker"] {
+        assert!(dog.conforms_to.contains(&t.to_string()), "Dog should conform to {}", t);
+    }
+    assert!(!dog.conforms_to.contains(&"Cat".to_string()));
+
+    let range = layout_of(&code, "Range");
+    assert!(range.conforms_to.contains(&"Number*".to_string()));
+    assert!(range.conforms_to.contains(&"Iterable".to_string()));
 }
 
 #[test]

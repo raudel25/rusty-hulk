@@ -2,6 +2,7 @@ use std::fs;
 use crate::hulk_ast::{Node, Span};
 use crate::hulk_backend::Backend;
 use crate::hulk_interpreter::Interpreter;
+use crate::hulk_semantic_check::CheckedProgram;
 use crate::{hulk_parser, hulk_semantic_check};
 
 fn read_file(path: &str) -> Result<String, std::io::Error> {
@@ -43,8 +44,12 @@ fn backend() -> Box<dyn Backend> {
 pub fn hulk_compile(path: &str) -> bool {
     println!("Compiling {}", path);
 
-    match frontend(path) {
-        Ok(_) => {
+    let result = parse(path).and_then(|(program_str, program_ast)| {
+        check(&program_str, &program_ast).map(|_| ())
+    });
+
+    match result {
+        Ok(()) => {
             println!("Compilation successful");
             true
         }
@@ -55,8 +60,8 @@ pub fn hulk_compile(path: &str) -> bool {
     }
 }
 
-/// Reads, parses and type checks a program, returning its source and AST.
-fn frontend(path: &str) -> Result<(String, Vec<Node>), String> {
+/// Reads and parses a program, returning its source and AST.
+fn parse(path: &str) -> Result<(String, Vec<Node>), String> {
     let program_str = read_file(path)
         .map_err(|e| format!("Failed to read file: {}\nError: {}", path, e))?;
 
@@ -69,31 +74,34 @@ fn frontend(path: &str) -> Result<(String, Vec<Node>), String> {
             error_msg
         })?;
 
-    hulk_semantic_check::semantic_check(&program_ast)
-        .map_err(|semantic_errors| {
-            let mut error_msg = String::from("Compilation failed: semantic errors found");
-            for error in semantic_errors {
-                error_msg.push_str(&format!("\n{}", display_error("Semantic", &error.message, &error.span, &program_str)));
-            }
-            error_msg
-        })?;
-
     Ok((program_str, program_ast))
 }
 
+/// Type checks a parsed program.
+fn check<'a>(program_str: &str, program_ast: &'a Vec<Node>) -> Result<CheckedProgram<'a>, String> {
+    hulk_semantic_check::check(program_ast)
+        .map_err(|semantic_errors| {
+            let mut error_msg = String::from("Compilation failed: semantic errors found");
+            for error in semantic_errors {
+                error_msg.push_str(&format!("\n{}", display_error("Semantic", &error.message, &error.span, program_str)));
+            }
+            error_msg
+        })
+}
+
 pub fn hulk_run(path: &str) -> bool {
-    let (program_str, program_ast) = match frontend(path) {
-        Ok(program) => program,
+    let result = parse(path).and_then(|(program_str, program_ast)| {
+        let checked = check(&program_str, &program_ast)?;
+
+        backend()
+            .execute(&checked, &mut std::io::stdout())
+            .map_err(|error| display_error("Runtime", &error.message, &error.span, &program_str))
+    });
+
+    match result {
+        Ok(()) => true,
         Err(e) => {
             eprintln!("{}", e);
-            return false;
-        }
-    };
-
-    match backend().execute(&program_ast, &mut std::io::stdout()) {
-        Ok(()) => true,
-        Err(error) => {
-            eprintln!("{}", display_error("Runtime", &error.message, &error.span, &program_str));
             false
         }
     }

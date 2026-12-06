@@ -11,12 +11,14 @@ pub enum Value<'a> {
     Boolean(bool),
     Vector(Rc<Vector<'a>>),
     Object(Rc<Instance<'a>>),
-    Function(Rc<Function<'a>>),
+    Function(Rc<FunctionValue<'a>>),
     /// The value of a loop with no iterations.
     Null,
 }
 
 pub struct Vector<'a> {
+    /// The static type of the expression that created it, like `Number[]`.
+    pub type_name: String,
     pub items: RefCell<Vec<Value<'a>>>,
     /// Position of `next()` and `current()` when the vector is used as an
     /// iterator explicitly; `for` does not use it.
@@ -24,8 +26,9 @@ pub struct Vector<'a> {
 }
 
 impl<'a> Vector<'a> {
-    pub fn new(items: Vec<Value<'a>>) -> Self {
+    pub fn new(items: Vec<Value<'a>>, type_name: String) -> Self {
         Self {
+            type_name,
             items: RefCell::new(items),
             cursor: Cell::new(-1),
         }
@@ -37,6 +40,12 @@ pub struct Instance<'a> {
     /// Properties are private to the type that declares them, so they are
     /// keyed by (declaring type, name).
     pub properties: RefCell<HashMap<(&'a str, &'a str), Value<'a>>>,
+}
+
+pub struct FunctionValue<'a> {
+    pub function: Function<'a>,
+    /// The static type of the expression that created it, its signature.
+    pub type_name: String,
 }
 
 pub enum Function<'a> {
@@ -61,9 +70,9 @@ impl<'a> Value<'a> {
             Value::Number(_) => "Number".to_string(),
             Value::String(_) => "String".to_string(),
             Value::Boolean(_) => "Boolean".to_string(),
-            Value::Vector(_) => "Vector".to_string(),
+            Value::Vector(vector) => vector.type_name.clone(),
             Value::Object(instance) => instance.type_name.to_string(),
-            Value::Function(_) => "Function".to_string(),
+            Value::Function(f) => f.type_name.clone(),
             Value::Null => "Null".to_string(),
         }
     }

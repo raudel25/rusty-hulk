@@ -7,6 +7,7 @@ mod value;
 use crate::hulk_ast::{Node, Span};
 use crate::hulk_backend::{Backend, RuntimeError};
 use crate::hulk_parser;
+use crate::hulk_semantic_check::CheckedProgram;
 use builtins::RANGE_PRELUDE;
 use evaluator::Evaluator;
 use runtime_types::RuntimeTypes;
@@ -19,7 +20,7 @@ const STACK_SIZE: usize = 1 << 30;
 pub struct Interpreter;
 
 impl Backend for Interpreter {
-    fn execute(&self, program: &Vec<Node>, out: &mut (dyn Write + Send)) -> Result<(), RuntimeError> {
+    fn execute(&self, program: &CheckedProgram, out: &mut (dyn Write + Send)) -> Result<(), RuntimeError> {
         std::thread::scope(|s| {
             std::thread::Builder::new()
                 .stack_size(STACK_SIZE)
@@ -35,15 +36,15 @@ impl Backend for Interpreter {
     }
 }
 
-fn run(program: &Vec<Node>, out: &mut dyn Write) -> Result<(), RuntimeError> {
+fn run(checked: &CheckedProgram, out: &mut dyn Write) -> Result<(), RuntimeError> {
     let prelude = hulk_parser::parse_input(RANGE_PRELUDE).expect("the prelude must parse");
 
     let mut types = RuntimeTypes::new();
     types.collect(&prelude);
-    types.collect(program);
+    types.collect(checked.program);
 
-    let mut evaluator = Evaluator::new(&types, &mut *out);
-    for node in program {
+    let mut evaluator = Evaluator::new(&types, checked, &mut *out);
+    for node in checked.program {
         if let Node::Expression(main) = node {
             evaluator.eval(main)?;
         }

@@ -3,21 +3,9 @@ use crate::hulk_backend::RuntimeError;
 use crate::hulk_interpreter::evaluator::{EvalResult, Evaluator};
 use crate::hulk_interpreter::value::Value;
 use crate::hulk_semantic_check::builtins::{
-    COS_FUNCTION, EXP_FUNCTION, LOG_FUNCTION, PRINT_FUNCTION, RAND_FUNCTION, RANGE_FUNCTION,
+    BUILTIN_FUNCTIONS, COS_FUNCTION, EXP_FUNCTION, LOG_FUNCTION, PRINT_FUNCTION, RAND_FUNCTION, RANGE_FUNCTION,
     RANGE_TYPE, SIN_FUNCTION, SQRT_FUNCTION,
 };
-
-/// The builtin functions and their number of arguments.
-const BUILTIN_FUNCTIONS: [(&str, usize); 8] = [
-    (PRINT_FUNCTION, 1),
-    (SQRT_FUNCTION, 1),
-    (SIN_FUNCTION, 1),
-    (COS_FUNCTION, 1),
-    (EXP_FUNCTION, 1),
-    (LOG_FUNCTION, 2),
-    (RAND_FUNCTION, 0),
-    (RANGE_FUNCTION, 2),
-];
 
 /// The builtin `Range` type, as the specification defines it (L925). It is
 /// interpreted like any other type, so it can be inherited.
@@ -37,13 +25,6 @@ pub fn builtin_name(name: &str) -> Option<&'static str> {
         .iter()
         .find(|(builtin, _)| *builtin == name)
         .map(|(builtin, _)| *builtin)
-}
-
-pub fn builtin_arity(name: &str) -> usize {
-    BUILTIN_FUNCTIONS
-        .iter()
-        .find(|(builtin, _)| *builtin == name)
-        .map_or(0, |(_, arity)| *arity)
 }
 
 impl<'a, 't> Evaluator<'a, 't> {

@@ -324,6 +324,24 @@ The compiler reports, with their position:
   expression that has other errors or depends, even transitively, on one that
   has them.
 
+## Checked program
+
+`hulk_semantic_check::check` returns a `CheckedProgram`
+(`src/hulk_semantic_check/checked_program.rs`), which is what a backend
+receives. Besides the AST, it has:
+
+- the static type of every expression, keyed by the address of the `Expr`;
+- how every call is resolved: a global function, a builtin, a method
+  dispatched on the static type of the receiver, a `base` call to a known
+  implementation, or a call to a value (`invoke`);
+- the layout of every type and protocol: attributes with the inherited ones
+  first, so an attribute has the same position in every descendant; methods
+  with the inherited slots first, where an override only changes the
+  implementation; constructor arguments; and the types it conforms to;
+- the signatures of the global functions.
+
+Types are referred to by name, as in the error messages.
+
 ## Execution
 
 `hulk run` checks a program and then executes it with the backend chosen in
@@ -356,9 +374,10 @@ Runtime behavior:
   strings and the address for objects.
 - A `while` or `for` with no iterations has no value: using it is a runtime
   error.
-- `is` and `as` with protocols, `T*` and functor types check structurally that
-  the methods exist with the same number of arguments, since the inferred
-  types are not available at run time; `T[]` checks every element.
+- `is` and `as` use the conformance computed by the semantic check. Objects
+  are tested with their dynamic type; vectors and functions, which carry no
+  type of their own, with the static type of the expression that created them
+  (`[1, 2]` is a `Number[]`, `(x: Number) => x` a `(Number) -> Number`).
 - Calls nest at most 10000 levels deep.
 - Vectors can also be iterated explicitly with `next()` and `current()`, which
   keep a position in the vector.

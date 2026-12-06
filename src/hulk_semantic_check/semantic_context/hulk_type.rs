@@ -149,6 +149,16 @@ impl HulkType {
         None
     }
 
+    /// The closest type, starting at `type_ref`, that defines the function.
+    pub fn get_function_owner(type_ref: &HulkTypeRef, name: &str) -> Option<HulkTypeRef> {
+        if type_ref.borrow().functions.contains_key(name) {
+            return Some(type_ref.clone());
+        }
+
+        let parent = type_ref.borrow().parent.clone();
+        parent.and_then(|parent| Self::get_function_owner(&parent, name))
+    }
+
     pub fn has_function(type_ref: &HulkTypeRef, name: &str) -> bool {
         HulkType::get_function(type_ref, name).is_some()
     }

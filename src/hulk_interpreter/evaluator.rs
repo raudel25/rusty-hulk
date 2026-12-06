@@ -1,13 +1,16 @@
 use crate::hulk_ast::{BinaryOp, DecVar, Expr, ImpType, Span, UnaryOp};
 use crate::hulk_backend::RuntimeError;
-use crate::hulk_interpreter::builtins::{builtin_arity, builtin_name};
+use crate::hulk_interpreter::builtins::builtin_name;
 use crate::hulk_interpreter::environment::{Frame, Scope, ScopeRef};
 use crate::hulk_interpreter::runtime_types::{dec_var_name, MethodInfo, RuntimeTypes};
-use crate::hulk_interpreter::value::{format_number, unescape, Function, Instance, Value, Vector};
+use crate::hulk_interpreter::value::{
+    format_number, unescape, Function, FunctionValue, Instance, Value, Vector,
+};
+use crate::hulk_semantic_check::CheckedProgram;
 use crate::hulk_semantic_check::builtins::{
-    BASE_FUNCTION, BOOLEAN_TYPE, CURRENT_FUNCTION, EQUALS_FUNCTION, E_CONSTANT, GET_INDEX_FUNCTION,
-    HASH_FUNCTION, INVOKE_FUNCTION, NEXT_FUNCTION, NUMBER_TYPE, OBJECT_TYPE, PI_CONSTANT,
-    SELF_VARIABLE, SET_INDEX_FUNCTION, SIZE_FUNCTION, STRING_TYPE, TO_STRING_FUNCTION,
+    BASE_FUNCTION, CURRENT_FUNCTION, EQUALS_FUNCTION, E_CONSTANT, GET_INDEX_FUNCTION, HASH_FUNCTION,
+    INVOKE_FUNCTION, NEXT_FUNCTION, OBJECT_TYPE, PI_CONSTANT, SELF_VARIABLE, SIZE_FUNCTION,
+    TO_STRING_FUNCTION,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -21,6 +24,7 @@ pub type EvalResult<'a> = Result<Value<'a>, RuntimeError>;
 
 pub struct Evaluator<'a, 't> {
     pub(super) types: &'t RuntimeTypes<'a>,
+    checked: &'t CheckedProgram<'a>,
     pub(super) out: &'t mut dyn Write,
     globals: ScopeRef<'a>,
     scope: ScopeRef<'a>,
@@ -34,7 +38,11 @@ fn error<'a>(message: String, span: &Span) -> EvalResult<'a> {
 }
 
 impl<'a, 't> Evaluator<'a, 't> {
-    pub fn new(types: &'t RuntimeTypes<'a>, out: &'t mut dyn Write) -> Self {
+    pub fn new(
+        types: &'t RuntimeTypes<'a>,
+        checked: &'t CheckedProgram<'a>,
+        out: &'t mut dyn Write,
+    ) -> Self {
         let globals = Scope::root();
         globals.declare(PI_CONSTANT, Value::Number(std::f64::consts::PI));
         globals.declare(E_CONSTANT, Value::Number(std::f64::consts::E));
@@ -47,6 +55,7 @@ impl<'a, 't> Evaluator<'a, 't> {
 
         Self {
             types,
+            checked,
             out,
             scope: Scope::child(&globals),
             globals,
@@ -64,10 +73,10 @@ impl<'a, 't> Evaluator<'a, 't> {
             },
             Expr::String(value, _) => Ok(Value::string(&unescape(value))),
             Expr::Boolean(value, _) => Ok(Value::Boolean(*value)),
-            Expr::Variable(name, span) => self.variable(name, span),
+            Expr::Variable(name, span) => self.variable(expr, name, span),
             Expr::Vector(elements, _) => {
                 let items = self.eval_all(elements)?;
-                Ok(Value::Vector(Rc::new(Vector::new(items))))
+                Ok(Value::Vector(Rc::new(Vector::new(items, self.static_type(expr)))))
             }
             Expr::BinaryOp { lhs, op, rhs, span } => self.binary(lhs, op, rhs, span),
             Expr::UnaryOp { op, expr, span } => {
@@ -79,17 +88,17 @@ impl<'a, 't> Evaluator<'a, 't> {
             }
             Expr::FunctionCall { invoke, args, span } => self.call(invoke, args, span),
             Expr::VecExpr {
-                expr,
+                expr: body,
                 variable,
                 iterable,
                 span,
             } => {
                 let mut items = vec![];
                 self.iterate(variable, iterable, span, |s| {
-                    items.push(s.eval(expr)?);
+                    items.push(s.eval(body)?);
                     Ok(())
                 })?;
-                Ok(Value::Vector(Rc::new(Vector::new(items))))
+                Ok(Value::Vector(Rc::new(Vector::new(items, self.static_type(expr)))))
             }
             Expr::Assign {
                 expr_set,
@@ -192,12 +201,15 @@ impl<'a, 't> Evaluator<'a, 't> {
                 let value = self.eval(expr)?;
                 Ok(Value::Boolean(self.conforms(&value, imp_type)))
             }
-            Expr::Lambda { args, expr, .. } => Ok(Value::Function(Rc::new(Function::Lambda {
-                args: args.iter().map(dec_var_name).collect(),
-                body: expr,
-                scope: self.scope.clone(),
-                frame: self.frame.clone(),
-            }))),
+            Expr::Lambda { args, expr: body, .. } => Ok(self.function_value(
+                expr,
+                Function::Lambda {
+                    args: args.iter().map(dec_var_name).collect(),
+                    body,
+                    scope: self.scope.clone(),
+                    frame: self.frame.clone(),
+                },
+            )),
             Expr::Error => error("Invalid expression".to_string(), &Span::default()),
         }
     }
@@ -217,17 +229,33 @@ impl<'a, 't> Evaluator<'a, 't> {
         self.eval(body)
     }
 
-    fn variable(&mut self, name: &'a str, span: &Span) -> EvalResult<'a> {
+    fn variable(&mut self, expr: &'a Expr, name: &'a str, span: &Span) -> EvalResult<'a> {
         if let Some(value) = self.scope.get(name) {
             return Ok(value);
         }
         if self.types.functions.contains_key(name) {
-            return Ok(Value::Function(Rc::new(Function::Global(name))));
+            return Ok(self.function_value(expr, Function::Global(name)));
         }
         if let Some(builtin) = builtin_name(name) {
-            return Ok(Value::Function(Rc::new(Function::Builtin(builtin))));
+            return Ok(self.function_value(expr, Function::Builtin(builtin)));
         }
         error(format!("Variable {} is not defined", name), span)
+    }
+
+    /// The static type of an expression, which vectors and functions keep to
+    /// answer `is` and `as`.
+    fn static_type(&self, expr: &Expr) -> String {
+        self.checked
+            .expr_type(expr)
+            .cloned()
+            .unwrap_or_else(|| OBJECT_TYPE.to_string())
+    }
+
+    fn function_value(&self, expr: &Expr, function: Function<'a>) -> Value<'a> {
+        Value::Function(Rc::new(FunctionValue {
+            function,
+            type_name: self.static_type(expr),
+        }))
     }
 
     // Operators
@@ -369,7 +397,7 @@ impl<'a, 't> Evaluator<'a, 't> {
 
     fn call_value(&mut self, callee: Value<'a>, args: Vec<Value<'a>>, span: &Span) -> EvalResult<'a> {
         match &callee {
-            Value::Function(f) => self.call_function(f, args, span),
+            Value::Function(f) => self.call_function(&f.function, args, span),
             _ => self.call_method(callee, INVOKE_FUNCTION, args, span),
         }
     }
@@ -469,7 +497,7 @@ impl<'a, 't> Evaluator<'a, 't> {
                 }
             }
             Value::Function(f) if name == INVOKE_FUNCTION => {
-                return self.call_function(f, args, span);
+                return self.call_function(&f.function, args, span);
             }
             Value::Null => return Err(null_error(span)),
             _ => {}
@@ -743,81 +771,17 @@ impl<'a, 't> Evaluator<'a, 't> {
 
     // Type tests
 
+    /// Whether a value conforms to a type, as the semantic check defines it.
+    /// Objects use their dynamic type; vectors and functions the static type
+    /// of the expression that created them.
     fn conforms(&self, value: &Value<'a>, imp_type: &ImpType) -> bool {
-        let types = self.types;
+        let target = imp_type_name(imp_type);
 
-        match imp_type {
-            ImpType::Literal { name, .. } => match (name.as_str(), value) {
-                (_, Value::Null) => false,
-                (OBJECT_TYPE, _) => true,
-                (NUMBER_TYPE, v) => matches!(v, Value::Number(_)),
-                (STRING_TYPE, v) => matches!(v, Value::String(_)),
-                (BOOLEAN_TYPE, v) => matches!(v, Value::Boolean(_)),
-                (name, v) if types.types.contains_key(name) => match v {
-                    Value::Object(instance) => types.is_subtype(instance.type_name, name),
-                    _ => false,
-                },
-                // Protocols are checked structurally, by method name and
-                // number of arguments.
-                (name, v) if types.protocols.contains_key(name) => types
-                    .protocol_methods(name)
-                    .iter()
-                    .all(|(method, arity)| self.method_arity(v, method) == Some(*arity)),
-                _ => false,
-            },
-            ImpType::WithVec { imp_type, .. } => match value {
-                Value::Vector(vector) => self.all_conform(vector, imp_type),
-                _ => false,
-            },
-            ImpType::WithIter { imp_type, .. } => match value {
-                Value::Vector(vector) => self.all_conform(vector, imp_type),
-                _ => {
-                    self.method_arity(value, NEXT_FUNCTION) == Some(0)
-                        && self.method_arity(value, CURRENT_FUNCTION) == Some(0)
-                }
-            },
-            ImpType::WithFunc { args, .. } => {
-                self.method_arity(value, INVOKE_FUNCTION) == Some(args.len())
-            }
-            ImpType::Error => false,
+        match value {
+            Value::Null => false,
+            _ if target == OBJECT_TYPE => true,
+            _ => self.checked.conforms(&value.type_name(), &target),
         }
-    }
-
-    fn all_conform(&self, vector: &Vector<'a>, imp_type: &ImpType) -> bool {
-        vector
-            .items
-            .borrow()
-            .iter()
-            .all(|item| self.conforms(item, imp_type))
-    }
-
-    /// The number of arguments of a value's method, if it has it.
-    fn method_arity(&self, value: &Value<'a>, name: &str) -> Option<usize> {
-        let types = self.types;
-
-        let own = match value {
-            Value::Object(instance) => types
-                .find_method(instance.type_name, name)
-                .map(|m| m.args.len()),
-            Value::Vector(_) => match name {
-                SIZE_FUNCTION | NEXT_FUNCTION | CURRENT_FUNCTION => Some(0),
-                GET_INDEX_FUNCTION | SET_INDEX_FUNCTION => Some(1),
-                _ => None,
-            },
-            Value::Function(f) if name == INVOKE_FUNCTION => Some(match f.as_ref() {
-                Function::Global(name) => types.functions[name].args.len(),
-                Function::Builtin(name) => builtin_arity(name),
-                Function::Lambda { args, .. } => args.len(),
-            }),
-            Value::Null => return None,
-            _ => None,
-        };
-
-        own.or(match name {
-            TO_STRING_FUNCTION | HASH_FUNCTION => Some(0),
-            EQUALS_FUNCTION => Some(1),
-            _ => None,
-        })
     }
 }
 

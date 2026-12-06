@@ -1,8 +1,5 @@
-use crate::hulk_ast::{DecFunc, DecProtocol, DecType, DecVar, Expr, Node};
-use crate::hulk_semantic_check::builtins::{
-    CURRENT_FUNCTION, GET_INDEX_FUNCTION, INDEXABLE_PROTOCOL, ITERABLE_PROTOCOL, NEXT_FUNCTION,
-    OBJECT_TYPE, SET_INDEX_FUNCTION,
-};
+use crate::hulk_ast::{DecFunc, DecType, DecVar, Expr, Node};
+use crate::hulk_semantic_check::builtins::OBJECT_TYPE;
 use std::collections::HashMap;
 
 pub struct FunctionInfo<'a> {
@@ -35,18 +32,11 @@ impl<'a> TypeInfo<'a> {
     }
 }
 
-pub struct ProtocolInfo<'a> {
-    pub parent: Option<&'a str>,
-    /// Name and number of arguments of each method.
-    pub methods: Vec<(&'a str, usize)>,
-}
-
 /// The declarations of a program, as the interpreter needs them.
 #[derive(Default)]
 pub struct RuntimeTypes<'a> {
     pub functions: HashMap<&'a str, FunctionInfo<'a>>,
     pub types: HashMap<&'a str, TypeInfo<'a>>,
-    pub protocols: HashMap<&'a str, ProtocolInfo<'a>>,
 }
 
 pub fn dec_var_name<'a>(d: &'a DecVar) -> &'a str {
@@ -67,24 +57,7 @@ fn dec_func_parts<'a>(d: &'a DecFunc) -> (&'a str, Vec<&'a str>) {
 
 impl<'a> RuntimeTypes<'a> {
     pub fn new() -> Self {
-        let mut runtime_types = Self::default();
-
-        runtime_types.protocols.insert(
-            ITERABLE_PROTOCOL,
-            ProtocolInfo {
-                parent: None,
-                methods: vec![(NEXT_FUNCTION, 0), (CURRENT_FUNCTION, 0)],
-            },
-        );
-        runtime_types.protocols.insert(
-            INDEXABLE_PROTOCOL,
-            ProtocolInfo {
-                parent: None,
-                methods: vec![(GET_INDEX_FUNCTION, 1), (SET_INDEX_FUNCTION, 1)],
-            },
-        );
-
-        runtime_types
+        Self::default()
     }
 
     /// Registers the declarations of `program`; its main expression is ignored.
@@ -101,23 +74,7 @@ impl<'a> RuntimeTypes<'a> {
                     functions,
                     ..
                 } => self.collect_type(d, properties, functions),
-                Node::Protocol { d, functions, .. } => {
-                    let (name, parent) = match d {
-                        DecProtocol::WithExtends {
-                            name, extends_name, ..
-                        } => (name, Some(extends_name.as_str())),
-                        DecProtocol::NoExtends { name, .. } => (name, None),
-                    };
-                    let methods = functions
-                        .iter()
-                        .map(|f| {
-                            let (name, args) = dec_func_parts(f);
-                            (name, args.len())
-                        })
-                        .collect();
-                    self.protocols.insert(name, ProtocolInfo { parent, methods });
-                }
-                Node::Expression(_) | Node::Error => {}
+                Node::Protocol { .. } | Node::Expression(_) | Node::Error => {}
             }
         }
     }
@@ -202,35 +159,5 @@ impl<'a> RuntimeTypes<'a> {
             Some(parent) if info.inherits_args() => self.constructor_args(parent),
             _ => info.args.clone(),
         }
-    }
-
-    pub fn is_subtype(&self, type_name: &str, ancestor: &str) -> bool {
-        if ancestor == OBJECT_TYPE {
-            return true;
-        }
-
-        let mut current = Some(type_name);
-        while let Some(name) = current {
-            if name == ancestor {
-                return true;
-            }
-            current = self.parent(name);
-        }
-
-        false
-    }
-
-    /// Every method of a protocol, including the ones it extends.
-    pub fn protocol_methods(&self, protocol: &str) -> Vec<(&'a str, usize)> {
-        let mut methods = vec![];
-        let mut current = Some(protocol);
-
-        while let Some(name) = current {
-            let Some(info) = self.protocols.get(name) else { break };
-            methods.extend(info.methods.iter().cloned());
-            current = info.parent;
-        }
-
-        methods
     }
 }

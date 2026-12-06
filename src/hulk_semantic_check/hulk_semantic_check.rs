@@ -1,9 +1,11 @@
 use crate::hulk_ast::{DecProtocol, Node, Span};
+use crate::hulk_semantic_check::checked_program::CheckedProgram;
+use crate::hulk_semantic_check::layouts::build_layouts;
 use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
 use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
     hulk_pre_defined_functions, hulk_pre_defined_types,
 };
-use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
+use crate::hulk_semantic_check::semantic_context::hulk_type::HulkType;
 use crate::hulk_semantic_check::semantic_context::sematic_error::SemanticError;
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
 use crate::hulk_semantic_check::semantic_visitor::function_collector::FunctionCollector;
@@ -13,12 +15,18 @@ use crate::hulk_visitor::NodeVisitor;
 use std::collections::HashSet;
 
 pub fn semantic_check(program: &Vec<Node>) -> Result<(), Vec<SemanticError>> {
-    main_type(program).map(|_| ())
+    check(program).map(|_| ())
 }
 
 /// Runs the semantic check and returns the name of the inferred type of the
 /// main expression, if it could be inferred.
 pub fn main_type(program: &Vec<Node>) -> Result<Option<String>, Vec<SemanticError>> {
+    check(program).map(|checked| checked.main_type)
+}
+
+/// Runs the semantic check and returns the program with the types and calls
+/// the backends need.
+pub fn check(program: &Vec<Node>) -> Result<CheckedProgram<'_>, Vec<SemanticError>> {
     let mut context = TypeCollectorContext::new();
 
     hulk_pre_defined_types(&mut context);
@@ -40,14 +48,26 @@ pub fn main_type(program: &Vec<Node>) -> Result<Option<String>, Vec<SemanticErro
         return Err(all_errors);
     }
 
-    let (main_type, errors) = inference_type(&mut context, program);
-    all_errors.extend(errors);
+    let mut visitor = TypeInference::new(&mut context);
+    visitor.visit(program);
 
-    if all_errors.is_empty() {
-        Ok(main_type.map(|t| HulkType::get_name(&t)))
-    } else {
-        Err(all_errors)
+    if !visitor.errors.is_empty() {
+        return Err(visitor.errors);
     }
+
+    let main_type = visitor.main_type.map(|t| HulkType::get_name(&t));
+    let expr_types = visitor.expr_types;
+    let calls = visitor.calls;
+    let (types, functions) = build_layouts(&context, program);
+
+    Ok(CheckedProgram {
+        program,
+        expr_types,
+        calls,
+        types,
+        functions,
+        main_type,
+    })
 }
 
 fn collect_types(
@@ -173,10 +193,14 @@ fn check_protocol_variance(context: &TypeCollectorContext, program: &Vec<Node>) 
     errors
 }
 
+#[cfg(test)]
 fn inference_type(
     context: &mut TypeCollectorContext,
     program: &Vec<Node>,
-) -> (Option<HulkTypeRef>, Vec<SemanticError>) {
+) -> (
+    Option<crate::hulk_semantic_check::semantic_context::hulk_type::HulkTypeRef>,
+    Vec<SemanticError>,
+) {
     let mut visitor = TypeInference::new(context);
 
     visitor.visit(program);

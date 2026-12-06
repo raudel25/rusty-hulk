@@ -35,7 +35,7 @@ fn execute(backend: &dyn Backend, path: &Path) -> Result<Outcome, String> {
             .collect();
         messages.join("\n")
     })?;
-    hulk_semantic_check::semantic_check(&program).map_err(|errors| {
+    let checked = hulk_semantic_check::check(&program).map_err(|errors| {
         let messages: Vec<String> = errors
             .iter()
             .map(|e| display_error("Semantic", &e.message, &e.span, &source))
@@ -44,7 +44,7 @@ fn execute(backend: &dyn Backend, path: &Path) -> Result<Outcome, String> {
     })?;
 
     let mut out: Vec<u8> = vec![];
-    let err = match backend.execute(&program, &mut out) {
+    let err = match backend.execute(&checked, &mut out) {
         Ok(()) => String::new(),
         Err(e) => display_error("Runtime", &e.message, &e.span, &source) + "\n",
     };

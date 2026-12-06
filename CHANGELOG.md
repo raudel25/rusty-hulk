@@ -7,6 +7,11 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The semantic check returns a `CheckedProgram` with the type of every
+  expression, how every call is resolved and the layout of every type, and
+  the backends receive it instead of the AST.
+- `is` and `as` with protocols and function types use the conformance of the
+  semantic check, instead of only comparing method names and arities.
 - Errors about types that cannot be inferred are no longer hidden by any other
   error in the program, only by errors in the same declaration or in the ones
   it depends on.

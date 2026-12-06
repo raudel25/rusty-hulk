@@ -3,7 +3,7 @@ use crate::hulk_ast::{
 };
 use crate::hulk_semantic_check::semantic_context::hulk_function::{HulkFunction, HulkFunctionRef};
 use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
-    BOOLEAN_TYPE, CURRENT_FUNCTION, GET_INDEX_FUNCTION, INDEXABLE_PROTOCOL, INVOKE_FUNCTION,
+    BOOLEAN_TYPE, BUILTIN_FUNCTIONS, CURRENT_FUNCTION, GET_INDEX_FUNCTION, INDEXABLE_PROTOCOL, INVOKE_FUNCTION,
     ITERABLE_PROTOCOL, NUMBER_TYPE, OBJECT_TYPE, STRING_TYPE,
 };
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
@@ -23,8 +23,9 @@ use crate::hulk_semantic_check::semantic_visitor::inference_helper::{
 };
 use crate::hulk_semantic_check::semantic_visitor::visit_helper::{visit_dec_var, visit_imp_type};
 use crate::hulk_semantic_check::SemanticError;
-use crate::hulk_visitor::{ExprVisitor, NodeVisitor};
-use std::collections::HashSet;
+use crate::hulk_semantic_check::checked_program::{expr_id, Call, ExprId};
+use crate::hulk_visitor::{dispatch_expr, ExprVisitor, NodeVisitor};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 #[derive(PartialEq)]
@@ -59,6 +60,13 @@ pub struct TypeInference<'a> {
     current_node: usize,
     /// Nodes where errors were reported.
     error_nodes: HashSet<usize>,
+    /// The static type of every expression, recorded in the check pass.
+    pub expr_types: HashMap<ExprId, String>,
+    /// How every call is resolved, recorded in the check pass.
+    pub calls: HashMap<ExprId, Call>,
+    /// The call expression about to be visited; `visit_function_call` does
+    /// not receive it.
+    next_call: ExprId,
 }
 
 /// Name of a function value whose signature is not known yet.
@@ -86,6 +94,9 @@ impl<'a> TypeInference<'a> {
             uninferred: vec![],
             current_node: 0,
             error_nodes: HashSet::new(),
+            expr_types: HashMap::new(),
+            calls: HashMap::new(),
+            next_call: 0,
         }
     }
 
@@ -429,6 +440,7 @@ impl<'a> TypeInference<'a> {
     /// `base` call (outside a method, or hidden by a variable named `base`).
     fn visit_base_call(
         &mut self,
+        call_id: ExprId,
         invoke: &Expr,
         args: &Vec<Expr>,
         span: &Span,
@@ -463,6 +475,17 @@ impl<'a> TypeInference<'a> {
             return Some(None);
         };
 
+        let implementation = HulkType::get_parent(&current_type)
+            .and_then(|parent| HulkType::get_function_owner(&parent, method.as_str()));
+        if let Some(implementation) = implementation {
+            self.record_call(
+                call_id,
+                Call::Base {
+                    implementation: HulkType::get_name(&implementation),
+                    method: method.clone(),
+                },
+            );
+        }
         self.check_call(&f, "method", &method, args, &args_type, span);
         inference_function_call(
             self.type_context,
@@ -473,6 +496,31 @@ impl<'a> TypeInference<'a> {
         );
 
         Some(HulkFunction::get_return_type(&f))
+    }
+
+    fn record_call(&mut self, call_id: ExprId, call: Call) {
+        if self.pass == Pass::Check {
+            self.calls.insert(call_id, call);
+        }
+    }
+
+    /// A call to a variable that is not hidden and names a global or builtin
+    /// function calls it directly; anything else calls a value.
+    fn value_call(&self, invoke: &Expr) -> Call {
+        let Expr::Variable(name, _) = invoke else { return Call::Value };
+
+        let declared_globally = VarCollectorContext::find_declaring_context(&self.current_context, name)
+            .is_some_and(|declaring| Rc::ptr_eq(&declaring, &self.type_context.main_context));
+
+        if !declared_globally || self.type_context.get_function(name).is_none() {
+            return Call::Value;
+        }
+
+        if BUILTIN_FUNCTIONS.iter().any(|(builtin, _)| builtin == name) {
+            Call::Builtin(name.clone())
+        } else {
+            Call::Function(name.clone())
+        }
     }
 
     /// Whether the expression is the `self` of the current method, and not a
@@ -906,6 +954,20 @@ impl NodeVisitor<()> for TypeInference<'_> {
 }
 
 impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
+    fn visit_expr(&mut self, expr: &Expr) -> Option<HulkTypeRef> {
+        if let Expr::FunctionCall { .. } = expr {
+            self.next_call = expr_id(expr);
+        }
+
+        let type_v = dispatch_expr(self, expr);
+
+        if let (Pass::Check, Some(t)) = (&self.pass, &type_v) {
+            self.expr_types.insert(expr_id(expr), HulkType::get_name(t));
+        }
+
+        type_v
+    }
+
     fn visit_number(&mut self, _: &String) -> Option<HulkTypeRef> {
         self.type_context.get_hulk_type(NUMBER_TYPE)
     }
@@ -1014,6 +1076,8 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         args: &Vec<Expr>,
         span: &Span,
     ) -> Option<HulkTypeRef> {
+        let call_id = self.next_call;
+
         // obj.m(args) calls the method m of the type of obj.
         if let Expr::Property { expr: obj, name, .. } = invoke {
             let obj_type = self.visit_expr(obj);
@@ -1022,6 +1086,15 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
             let args_type = self.visit_args(args, method.as_ref());
 
             if let Some(f) = method {
+                if let Some(receiver_type) = &obj_type_name {
+                    self.record_call(
+                        call_id,
+                        Call::Method {
+                            receiver_type: receiver_type.clone(),
+                            method: name.clone(),
+                        },
+                    );
+                }
                 self.check_call(&f, "method", name, args, &args_type, span);
                 inference_function_call(
                     self.type_context,
@@ -1044,7 +1117,7 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
             return None;
         }
 
-        if let Some(return_type) = self.visit_base_call(invoke, args, span) {
+        if let Some(return_type) = self.visit_base_call(call_id, invoke, args, span) {
             return return_type;
         }
 
@@ -1069,6 +1142,8 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
 
         if let Some(invoke_type) = invoke {
             if let Some(f) = f {
+                let call = self.value_call(invoke_expr);
+                self.record_call(call_id, call);
                 let name = match invoke_expr {
                     Expr::Variable(name, _) => name.clone(),
                     _ => HulkType::get_name(&invoke_type),

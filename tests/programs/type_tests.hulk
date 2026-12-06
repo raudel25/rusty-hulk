@@ -4,6 +4,8 @@ type Cat inherits Animal { speak(): String => "meow"; }
 
 protocol Speaker { speak(): String; }
 type Rock { }
+// Has speak, but returns a Number: it does not conform to Speaker.
+type Counter { speak(): Number => 1; }
 
 {
     let a: Animal = new Dog() in {
@@ -12,6 +14,10 @@ type Rock { }
     };
     // Protocols are checked structurally.
     let d: Object = new Dog(), r: Object = new Rock() in print([d is Speaker, r is Speaker]);
+    let c: Object = new Counter() in print(c is Speaker);
+    // Signatures are compared with their types, not only their arity.
+    let f: Object = (x: Number) => x * 2 in
+        print([f is (Number) -> Number, f is (Number) -> Boolean]);
     let v: Object = [1, 2], r: Object = range(0, 2) in
         print([v is Number[], v is String[], r is Number*, r is Iterable]);
 };

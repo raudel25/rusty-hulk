@@ -1,4 +1,5 @@
-use crate::hulk_ast::{Node, Span};
+use crate::hulk_ast::Span;
+use crate::hulk_semantic_check::CheckedProgram;
 use std::io::Write;
 
 /// An error raised while executing a program.
@@ -18,5 +19,5 @@ impl RuntimeError {
 /// this trait, so the interpreter can be replaced by a compiler that generates
 /// code, runs it and forwards its output to `out`.
 pub trait Backend {
-    fn execute(&self, program: &Vec<Node>, out: &mut (dyn Write + Send)) -> Result<(), RuntimeError>;
+    fn execute(&self, program: &CheckedProgram, out: &mut (dyn Write + Send)) -> Result<(), RuntimeError>;
 }

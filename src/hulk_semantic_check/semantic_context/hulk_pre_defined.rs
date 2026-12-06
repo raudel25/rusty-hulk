@@ -41,6 +41,18 @@ pub const LOG_FUNCTION: &str = "log";
 pub const RAND_FUNCTION: &str = "rand";
 pub const RANGE_FUNCTION: &str = "range";
 
+/// The builtin functions and their number of arguments.
+pub const BUILTIN_FUNCTIONS: [(&str, usize); 8] = [
+    (PRINT_FUNCTION, 1),
+    (SQRT_FUNCTION, 1),
+    (SIN_FUNCTION, 1),
+    (COS_FUNCTION, 1),
+    (EXP_FUNCTION, 1),
+    (LOG_FUNCTION, 2),
+    (RAND_FUNCTION, 0),
+    (RANGE_FUNCTION, 2),
+];
+
 pub const PI_CONSTANT: &str = "PI";
 pub const E_CONSTANT: &str = "E";
 

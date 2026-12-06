@@ -29,7 +29,9 @@ src/
   hulk_ast/                     AST: Node, Expr, DecType, DecFunc, DecVar...
   hulk_visitor/                 NodeVisitor and ExprVisitor traits
   hulk_semantic_check/
-    hulk_semantic_check.rs      pipeline (semantic_check, main_type)
+    hulk_semantic_check.rs      pipeline (check, semantic_check, main_type)
+    checked_program.rs          CheckedProgram: expression types, calls, layouts
+    layouts.rs                  type layouts for the CheckedProgram
     semantic_context/           types, functions, variable scopes, builtins
     semantic_visitor/           the visitors (see below)
   hulk_backend/                 Backend trait: executes checked programs
@@ -58,7 +60,11 @@ docs/LANGUAGE.md                the HULK dialect implemented, and its decisions
      until its signatures stop changing (at most `MAX_ITERATIONS`).
    - `Check`: one last visit; errors are only reported here (`report`). Errors
      about types that cannot be inferred are dropped for nodes that have other
-     errors or depend on one that has them (`dependents_of`).
+     errors or depend on one that has them (`dependents_of`). This pass also
+     records the type of every expression and how every call is resolved.
+4. `build_layouts` (`layouts.rs`): attribute and method layouts of every
+   type. `check` returns all of it as a `CheckedProgram`, the input of the
+   backends.
 
 Inference rules worth knowing before changing `type_inference.rs`:
 
