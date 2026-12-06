@@ -342,3 +342,34 @@ fn growing_types_stabilize() {
 
     assert_eq!(main_type(code), Some("Object".to_string()));
 }
+
+#[test]
+fn invalid_annotations_inside_bodies() {
+    let not_defined = vec!["Hulk Type Nope is not defined".to_string()];
+
+    for code in [
+        "let x: Nope = 1 in x;",
+        "type A { x: Nope = 1; } 1;",
+        "for (i: Nope in range(0, 3)) i;",
+        "(x: Nope) => x;",
+        "1 as Nope;",
+        "1 is Nope;",
+    ] {
+        assert_eq!(semantic_errors(code), not_defined, "{}", code);
+    }
+}
+
+#[test]
+fn errors_are_reported_once() {
+    // f is visited several times while its signature is inferred.
+    let code = "function f(y) => let x: Nope = y in x + 1; f(1);";
+
+    assert_eq!(semantic_errors(code).len(), 1);
+}
+
+#[test]
+fn declaration_errors_skip_inference() {
+    let errors = semantic_errors("type A inherits Nope(1) { } 1;");
+
+    assert_eq!(errors, vec!["Type with name 'Nope' does not exist".to_string()]);
+}

@@ -10,6 +10,7 @@ use crate::hulk_semantic_check::semantic_context::var_collector_context::{
 };
 use crate::hulk_semantic_check::semantic_visitor::create_helper::create_indexable;
 use crate::hulk_semantic_check::semantic_visitor::visit_helper::visit_dec_var;
+use crate::hulk_semantic_check::SemanticError;
 
 pub fn inference_binary_op(type_context: &TypeCollectorContext, op: &BinaryOp) -> HulkTypeRef {
     match op {
@@ -152,20 +153,26 @@ pub fn inference_dec_var_expr(
     context: &VarCollectorContextRef,
     d: &DecVar,
     value: Option<HulkTypeRef>,
-) {
+) -> Result<(), SemanticError> {
     let mut state = if let Some(value_type) = value {
         InferenceState::Parent(value_type)
     } else {
         InferenceState::None
     };
 
-    match visit_dec_var(type_context, d) {
-        Ok((_, type_v)) => match type_v {
-            Some(type_v) => state = InferenceState::Equal(type_v),
-            _ => (),
-        },
-        _ => (),
+    // The variable is declared even if its annotation is invalid, to avoid
+    // cascading errors.
+    let result = match visit_dec_var(type_context, d) {
+        Ok((_, type_v)) => {
+            if let Some(type_v) = type_v {
+                state = InferenceState::Equal(type_v);
+            }
+            Ok(())
+        }
+        Err(error) => Err(error),
     };
 
     VarCollectorContext::set_variable_with_state(&context, d.name().as_str(), state);
+
+    result
 }

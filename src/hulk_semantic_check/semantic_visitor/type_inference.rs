@@ -20,14 +20,26 @@ use crate::hulk_semantic_check::semantic_visitor::inference_helper::{
     inference_function_call, inference_unary_op, inference_unary_op_inner,
 };
 use crate::hulk_semantic_check::semantic_visitor::visit_helper::{visit_dec_var, visit_imp_type};
+use crate::hulk_semantic_check::SemanticError;
 use crate::hulk_visitor::{ExprVisitor, NodeVisitor};
+
+#[derive(PartialEq)]
+enum Pass {
+    /// Registers declarations, without visiting bodies.
+    Collect,
+    /// Visits bodies until the signatures stop changing.
+    Infer,
+    /// Last visit, with the final signatures. Only here errors are reported.
+    Check,
+}
 
 pub struct TypeInference<'a> {
     type_context: &'a mut TypeCollectorContext,
     current_context: VarCollectorContextRef,
     current_type: Option<HulkTypeRef>,
-    recollect: bool,
+    pass: Pass,
     pub main_type: Option<HulkTypeRef>,
+    pub errors: Vec<SemanticError>,
 }
 
 pub const SYSTEM_TYPE: &str = "system";
@@ -43,9 +55,10 @@ impl<'a> TypeInference<'a> {
         Self {
             type_context: context,
             current_context: VarCollectorContext::new(),
-            recollect: true,
+            pass: Pass::Collect,
             current_type: None,
             main_type: None,
+            errors: vec![],
         }
     }
 
@@ -59,15 +72,17 @@ impl<'a> TypeInference<'a> {
             self.visit_node(node);
         }
 
-        self.recollect = false;
+        self.pass = Pass::Infer;
+
+        let sccs = dependency_order(self.type_context, program);
 
         // Infer every component after the ones it depends on, repeating it
         // until its signatures stop changing.
-        for scc in dependency_order(self.type_context, program) {
+        for scc in &sccs {
             for _ in 0..MAX_ITERATIONS {
                 let before = self.signatures();
 
-                for &i in &scc {
+                for &i in scc {
                     self.visit_node(&program[i]);
                 }
 
@@ -77,6 +92,20 @@ impl<'a> TypeInference<'a> {
                     break;
                 }
             }
+        }
+
+        self.pass = Pass::Check;
+
+        for scc in &sccs {
+            for &i in scc {
+                self.visit_node(&program[i]);
+            }
+        }
+    }
+
+    fn report(&mut self, error: SemanticError) {
+        if self.pass == Pass::Check {
+            self.errors.push(error);
         }
     }
 
@@ -200,7 +229,7 @@ impl NodeVisitor<()> for TypeInference<'_> {
             None => self.type_context.get_function(d.name().as_str()).unwrap(),
         };
 
-        if !self.recollect {
+        if self.pass != Pass::Collect {
             let context = HulkFunction::get_var_context(&f);
             VarCollectorContext::add_child(&self.current_context, context.clone());
 
@@ -266,7 +295,7 @@ impl NodeVisitor<()> for TypeInference<'_> {
     ) -> () {
         let current_type = self.type_context.get_type(d.name()).unwrap();
 
-        if self.recollect {
+        if self.pass == Pass::Collect {
             let f = HulkType::get_new_function(&current_type).unwrap();
             let context = HulkFunction::get_var_context(&f);
 
@@ -282,7 +311,7 @@ impl NodeVisitor<()> for TypeInference<'_> {
             }
         }
 
-        if !self.recollect {
+        if self.pass != Pass::Collect {
             let f = HulkType::get_new_function(&current_type).unwrap();
             
             let new_context= HulkFunction::get_var_context(&f);
@@ -300,7 +329,11 @@ impl NodeVisitor<()> for TypeInference<'_> {
             for (d, expr) in properties {
                 let value = self.visit_expr(expr);
 
-                inference_dec_var_expr(self.type_context, &property_context, d, value);
+                if let Err(error) =
+                    inference_dec_var_expr(self.type_context, &property_context, d, value)
+                {
+                    self.report(error);
+                }
             }
             
             self.current_context = aux;
@@ -556,7 +589,10 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
                     _ => InferenceState::None,
                 },
             },
-            _ => InferenceState::None,
+            Err(error) => {
+                self.report(error);
+                InferenceState::None
+            }
         };
 
         let inference_state = InferenceState::Child(create_iterable(
@@ -614,7 +650,11 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
 
         for (d, expr) in vars {
             let value = self.visit_expr(expr);
-            inference_dec_var_expr(self.type_context, &child_context, d, value);
+
+            if let Err(error) = inference_dec_var_expr(self.type_context, &child_context, d, value)
+            {
+                self.report(error);
+            }
         }
 
         let aux = self.current_context.clone();
@@ -689,17 +729,21 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
 
         match visit_imp_type(self.type_context, imp_type) {
             Ok(value) => Some(value),
-            Err(_) => None,
+            Err(error) => {
+                self.report(error);
+                None
+            }
         }
     }
 
     fn visit_is(&mut self, inner: &Expr, imp_type: &ImpType, _: &Span) -> Option<HulkTypeRef> {
         self.visit_expr(inner);
 
-        match visit_imp_type(self.type_context, imp_type) {
-            Ok(_) => Some(self.type_context.get_hulk_type(BOOLEAN_TYPE).unwrap()),
-            Err(_) => None,
+        if let Err(error) = visit_imp_type(self.type_context, imp_type) {
+            self.report(error);
         }
+
+        self.type_context.get_hulk_type(BOOLEAN_TYPE)
     }
 
     fn visit_lambda(&mut self, args: &Vec<DecVar>, inner: &Expr) -> Option<HulkTypeRef> {
@@ -707,17 +751,24 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         let mut args_name = vec![];
 
         for arg in args {
-            if let Ok((name, var_type)) = visit_dec_var(self.type_context, arg) {
-                args_name.push(name.clone());
-                VarCollectorContext::set_variable_with_state(
-                    &child,
-                    name.as_ref(),
-                    match var_type {
-                        None => InferenceState::None,
-                        Some(var_type) => InferenceState::Equal(var_type),
-                    },
-                )
-            }
+            let var_type = match visit_dec_var(self.type_context, arg) {
+                Ok((_, var_type)) => var_type,
+                Err(error) => {
+                    self.report(error);
+                    None
+                }
+            };
+
+            // Declared even with an invalid annotation, to avoid cascading errors.
+            args_name.push(arg.name());
+            VarCollectorContext::set_variable_with_state(
+                &child,
+                arg.name().as_ref(),
+                match var_type {
+                    None => InferenceState::None,
+                    Some(var_type) => InferenceState::Equal(var_type),
+                },
+            )
         }
 
         let aux = self.current_context.clone();

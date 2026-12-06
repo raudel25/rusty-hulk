@@ -34,7 +34,14 @@ pub fn main_type(program: &Vec<Node>) -> Result<Option<String>, Vec<SemanticErro
          all_errors.extend(errors);
      }
 
-    let main_type = inference_type(&mut context, program);
+    // Inference assumes well formed declarations, so it only runs without
+    // previous errors.
+    if !all_errors.is_empty() {
+        return Err(all_errors);
+    }
+
+    let (main_type, errors) = inference_type(&mut context, program);
+    all_errors.extend(errors);
 
     if all_errors.is_empty() {
         Ok(main_type.map(|t| HulkType::get_name(&t)))
@@ -95,12 +102,15 @@ fn collect_functions(
     }
 }
 
-fn inference_type(context: &mut TypeCollectorContext, program: &Vec<Node>) -> Option<HulkTypeRef> {
+fn inference_type(
+    context: &mut TypeCollectorContext,
+    program: &Vec<Node>,
+) -> (Option<HulkTypeRef>, Vec<SemanticError>) {
     let mut visitor = TypeInference::new(context);
 
     visitor.visit(program);
 
-    visitor.main_type
+    (visitor.main_type, visitor.errors)
 }
 
 fn detect_father_cycle(context: &mut TypeCollectorContext) -> Vec<Vec<String>> {
