@@ -4,7 +4,7 @@ use crate::hulk_ast::{
 use crate::hulk_semantic_check::semantic_context::hulk_function::{HulkFunction, HulkFunctionRef};
 use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
     BOOLEAN_TYPE, CURRENT_FUNCTION, GET_INDEX_FUNCTION, INDEXABLE_PROTOCOL, INVOKE_FUNCTION,
-    NUMBER_TYPE, OBJECT_TYPE, STRING_TYPE,
+    ITERABLE_PROTOCOL, NUMBER_TYPE, OBJECT_TYPE, STRING_TYPE,
 };
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
@@ -192,6 +192,50 @@ impl<'a> TypeInference<'a> {
                 inherits_args,
                 &args_type,
             );
+        }
+    }
+
+    /// Reports an operand whose type is not a subtype of any allowed type.
+    fn check_operand(
+        &mut self,
+        symbol: &str,
+        allowed: &[&str],
+        actual: &Option<HulkTypeRef>,
+        span: Span,
+    ) {
+        let Some(actual) = actual else { return };
+
+        if self.pass != Pass::Check || allowed.is_empty() {
+            return;
+        }
+
+        let accepted = allowed.iter().any(|name| {
+            let allowed_type = self.type_context.get_hulk_type(name).unwrap();
+            HulkType::is_subtype_of(actual, &allowed_type)
+        });
+
+        if !accepted {
+            self.report(SemanticError::new(
+                format!(
+                    "Operator {} expects {}, got {}",
+                    symbol,
+                    allowed.join(" or "),
+                    HulkType::get_name(actual)
+                ),
+                span,
+            ));
+        }
+    }
+
+    fn check_condition(&mut self, cond_type: &Option<HulkTypeRef>, span: Span) {
+        let Some(cond_type) = cond_type else { return };
+        let boolean = self.type_context.get_hulk_type(BOOLEAN_TYPE).unwrap();
+
+        if self.pass == Pass::Check && !HulkType::is_subtype_of(cond_type, &boolean) {
+            self.report(SemanticError::new(
+                format!("Condition must be Boolean, got {}", HulkType::get_name(cond_type)),
+                span,
+            ));
         }
     }
 
@@ -539,8 +583,12 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         op: &BinaryOp,
         _: &Span,
     ) -> Option<HulkTypeRef> {
-        self.visit_expr(lhs);
-        self.visit_expr(rhs);
+        let lhs_type = self.visit_expr(lhs);
+        let rhs_type = self.visit_expr(rhs);
+
+        let (symbol, allowed) = binary_operands(op);
+        self.check_operand(symbol, allowed, &lhs_type, lhs.span());
+        self.check_operand(symbol, allowed, &rhs_type, rhs.span());
 
         let inference_inner = inference_binary_op_inner(self.type_context, op);
         inference_expr(
@@ -560,7 +608,13 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
     }
 
     fn visit_unary(&mut self, inner: &Expr, op: &UnaryOp, _: &Span) -> Option<HulkTypeRef> {
-        self.visit_expr(inner);
+        let inner_type = self.visit_expr(inner);
+
+        let (symbol, allowed) = match op {
+            UnaryOp::Negate => ("-", &[NUMBER_TYPE][..]),
+            UnaryOp::Not => ("!", &[BOOLEAN_TYPE][..]),
+        };
+        self.check_operand(symbol, allowed, &inner_type, inner.span());
 
         let inference_inner = inference_unary_op_inner(self.type_context, op);
         inference_expr(
@@ -696,7 +750,8 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         els: &Expr,
         _: &Span,
     ) -> Option<HulkTypeRef> {
-        self.visit_expr(cond);
+        let cond_type = self.visit_expr(cond);
+        self.check_condition(&cond_type, cond.span());
         let then_type = self.visit_expr(then);
         let els_type = self.visit_expr(els);
 
@@ -728,6 +783,17 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         let child = VarCollectorContext::new_child(&self.current_context);
 
         let iterable_type = self.visit_expr(iterable);
+
+        if let Some(t) = &iterable_type {
+            let iterable_protocol = self.type_context.get_hulk_type(ITERABLE_PROTOCOL).unwrap();
+
+            if self.pass == Pass::Check && !HulkType::is_subtype_of(t, &iterable_protocol) {
+                self.report(SemanticError::new(
+                    format!("Expression of type {} is not iterable", HulkType::get_name(t)),
+                    iterable.span(),
+                ));
+            }
+        }
 
         let element_type = iterable_type
             .and_then(|t| HulkType::get_function(&t, CURRENT_FUNCTION))
@@ -771,7 +837,8 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
     }
 
     fn visit_while(&mut self, cond: &Expr, body: &Expr, _: &Span) -> Option<HulkTypeRef> {
-        self.visit_expr(cond);
+        let cond_type = self.visit_expr(cond);
+        self.check_condition(&cond_type, cond.span());
         inference_expr(
             self.type_context,
             &self.current_context,
@@ -873,7 +940,27 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
 
     fn visit_index(&mut self, arr: &Expr, idx: &Expr, _: &Span) -> Option<HulkTypeRef> {
         let arr_type = self.visit_expr(arr);
-        self.visit_expr(idx);
+        let idx_type = self.visit_expr(idx);
+
+        if let Some(t) = &idx_type {
+            let number = self.type_context.get_hulk_type(NUMBER_TYPE).unwrap();
+
+            if self.pass == Pass::Check && !HulkType::is_subtype_of(t, &number) {
+                self.report(SemanticError::new(
+                    format!("Index must be Number, got {}", HulkType::get_name(t)),
+                    idx.span(),
+                ));
+            }
+        }
+
+        if let Some(t) = &arr_type {
+            if self.pass == Pass::Check && HulkType::get_function(t, GET_INDEX_FUNCTION).is_none() {
+                self.report(SemanticError::new(
+                    format!("Expression of type {} is not indexable", HulkType::get_name(t)),
+                    arr.span(),
+                ));
+            }
+        }
 
         inference_expr(
             self.type_context,
@@ -974,5 +1061,32 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
 
     fn visit_error(&mut self) -> Option<HulkTypeRef> {
         None
+    }
+}
+
+/// Symbol of a binary operator and the types its operands accept (any type
+/// when empty).
+fn binary_operands(op: &BinaryOp) -> (&'static str, &'static [&'static str]) {
+    const NUMBER: &[&str] = &[NUMBER_TYPE];
+    const BOOLEAN: &[&str] = &[BOOLEAN_TYPE];
+    const CONCAT: &[&str] = &[STRING_TYPE, NUMBER_TYPE];
+
+    match op {
+        BinaryOp::Add => ("+", NUMBER),
+        BinaryOp::Subtract => ("-", NUMBER),
+        BinaryOp::Multiply => ("*", NUMBER),
+        BinaryOp::Divide => ("/", NUMBER),
+        BinaryOp::Modulus => ("%", NUMBER),
+        BinaryOp::Power => ("^", NUMBER),
+        BinaryOp::Less => ("<", NUMBER),
+        BinaryOp::LessEqual => ("<=", NUMBER),
+        BinaryOp::Greater => (">", NUMBER),
+        BinaryOp::GreaterEqual => (">=", NUMBER),
+        BinaryOp::And => ("&", BOOLEAN),
+        BinaryOp::Or => ("|", BOOLEAN),
+        BinaryOp::Concat => ("@", CONCAT),
+        BinaryOp::SpaceConcat => ("@@", CONCAT),
+        BinaryOp::Equal => ("==", &[]),
+        BinaryOp::NotEqual => ("!=", &[]),
     }
 }

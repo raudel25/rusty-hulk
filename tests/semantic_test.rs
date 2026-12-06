@@ -601,3 +601,66 @@ fn loop_variable_must_match_annotation() {
         "Variable x is declared as String but its value is Number",
     );
 }
+
+#[test]
+fn operand_types() {
+    single_error("\"a\" + 1;", "Operator + expects Number, got String");
+    single_error("1 & true;", "Operator & expects Boolean, got Number");
+    single_error("\"a\" < 1;", "Operator < expects Number, got String");
+    single_error("true @ \"a\";", "Operator @ expects String or Number, got Boolean");
+    single_error("-\"a\";", "Operator - expects Number, got String");
+    single_error("!1;", "Operator ! expects Boolean, got Number");
+}
+
+#[test]
+fn valid_operands() {
+    for code in [
+        "\"a\" @ 1;",
+        "1 @@ \"a\";",
+        "1 == \"a\";",
+        "1 + 2 * 3 ^ 2 % 4;",
+        "1 < 2 & !(2 >= 3) | true;",
+    ] {
+        assert!(semantic_errors(code).is_empty(), "{}", code);
+    }
+}
+
+#[test]
+fn conditions_must_be_boolean() {
+    single_error("if (1) 2 else 3;", "Condition must be Boolean, got Number");
+    single_error(
+        "if (true) 1 elif (\"a\") 2 else 3;",
+        "Condition must be Boolean, got String",
+    );
+    single_error("while (1) 2;", "Condition must be Boolean, got Number");
+}
+
+#[test]
+fn for_needs_an_iterable() {
+    single_error("for (i in 5) i;", "Expression of type Number is not iterable");
+    single_error("[i || i in 5];", "Expression of type Number is not iterable");
+}
+
+#[test]
+fn user_iterable() {
+    let code = "
+    type Range(min: Number, max: Number) {
+        min = min;
+        max = max;
+        value = min - 1;
+        next(): Boolean => (self.value := self.value + 1) < self.max;
+        current(): Number => self.value;
+        reset(): Object => self.value := self.min - 1;
+    }
+    for (x in new Range(0, 3)) x + 1;
+    ";
+
+    assert!(semantic_errors(code).is_empty());
+}
+
+#[test]
+fn indexing() {
+    single_error("5[0];", "Expression of type Number is not indexable");
+    single_error("[1, 2][\"a\"];", "Index must be Number, got String");
+    assert_eq!(main_type("[1, 2][0];"), Some("Number".to_string()));
+}
