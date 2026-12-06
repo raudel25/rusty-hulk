@@ -7,6 +7,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `hulk` without arguments shows the help instead of compiling `./main.hulk`.
+- The help texts are embedded in the binary, so `hulk --help` works from any
+  directory.
 - The semantic check returns a `CheckedProgram` with the type of every
   expression, how every call is resolved and the layout of every type, and
   the backends receive it instead of the AST.

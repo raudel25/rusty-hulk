@@ -1,4 +1,3 @@
-use std::fs;
 use crate::hulk_ast::{Node, Span};
 use crate::hulk_backend::Backend;
 use crate::hulk_interpreter::Interpreter;
@@ -107,43 +106,14 @@ pub fn hulk_run(path: &str) -> bool {
     }
 }
 
+/// The help texts are embedded, so they work from any directory.
+pub const MAIN_HELP: &str = include_str!("../help/main.txt");
+
 pub fn hulk_help() {
-    match read_help_file("help/main.txt") {
-        Ok(content) => print!("{}", content),
-        Err(_) => {
-            // Fallback en caso de que no se pueda leer el archivo
-            println!("HULK Language Compiler and Interpreter");
-            println!("Use 'hulk --help <command>' for specific command help");
-        }
-    }
-}
-
-pub fn hulk_help_command(command: &str) -> bool {
-    let help_file = format!("help/{}.txt", command);
-
-    match read_help_file(&help_file) {
-        Ok(content) => {
-            print!("{}", content);
-            true
-        }
-        Err(_) => {
-            eprintln!("Unknown command: {}", command);
-            eprintln!("Use 'hulk --help' to see all available commands");
-            false
-        }
-    }
-}
-
-fn read_help_file(path: &str) -> Result<String, std::io::Error> {
-    fs::read_to_string(path)
-}
-
-pub fn hulk_help_embedded() {
-    const MAIN_HELP: &str = include_str!("../help/main.txt");
     print!("{}", MAIN_HELP);
 }
 
-pub fn hulk_help_command_embedded(command: &str) -> bool {
+pub fn hulk_help_command(command: &str) -> bool {
     let content = match command {
         "compile" => include_str!("../help/compile.txt"),
         "run" => include_str!("../help/run.txt"),

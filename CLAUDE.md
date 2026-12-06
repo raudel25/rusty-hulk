@@ -13,7 +13,6 @@ cargo test                       # parser, semantic, program and internal tests
 HULK_BLESS=1 cargo test --test programs_test   # write the expected output of tests/programs
 cargo run -- compile file.hulk   # parse and type check a program
 cargo run -- run file.hulk       # check and execute a program
-cargo run                        # compiles ./main.hulk
 ```
 
 Regenerating the parser takes about 35 seconds (the generated `grammar.rs` is
@@ -36,7 +35,7 @@ src/
     semantic_visitor/           the visitors (see below)
   hulk_backend/                 Backend trait: executes checked programs
   hulk_interpreter/             tree-walking interpreter, the current Backend
-  hulk_compiler.rs              CLI commands (compile, run); backend() picks the Backend
+  hulk_cli.rs                   CLI commands (compile, run); backend() picks the Backend
 tests/
   parser_test.rs                parser tests
   semantic_test.rs              semantic tests (error messages, inferred types)

@@ -10,7 +10,7 @@
 //! `HULK_PROGRAM=name` runs only the programs whose name contains `name`.
 
 use rusty_hulk::hulk_backend::Backend;
-use rusty_hulk::hulk_compiler::display_error;
+use rusty_hulk::hulk_cli::display_error;
 use rusty_hulk::hulk_interpreter::Interpreter;
 use rusty_hulk::{hulk_parser, hulk_semantic_check};
 use std::fs;

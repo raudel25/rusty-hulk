@@ -1,4 +1,4 @@
-use rusty_hulk::hulk_compiler::{hulk_compile, hulk_help, hulk_help_command, hulk_run};
+use rusty_hulk::hulk_cli::{hulk_compile, hulk_help, hulk_help_command, hulk_run, MAIN_HELP};
 use std::{env, process};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -10,17 +10,8 @@ fn main() {
     let args = env::args().collect::<Vec<String>>();
 
     if args.len() < 2 {
-        // eprintln!("Error: Missing command");
-        // hulk_help();
-        // process::exit(1);
-        match hulk_compile("main.hulk") {
-            true => {
-                process::exit(0);
-            }
-            false => {
-                process::exit(1);
-            }
-        }
+        eprint!("{}", MAIN_HELP);
+        process::exit(1);
     }
 
     match args[1].as_str() {

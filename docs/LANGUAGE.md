@@ -345,7 +345,7 @@ Types are referred to by name, as in the error messages.
 ## Execution
 
 `hulk run` checks a program and then executes it with the backend chosen in
-`src/hulk_compiler.rs`. The backends implement the `Backend` trait
+`src/hulk_cli.rs`. The backends implement the `Backend` trait
 (`src/hulk_backend`); for now the only one is the tree-walking interpreter in
 `src/hulk_interpreter`, and a compiler will replace it.
 
