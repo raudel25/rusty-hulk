@@ -16,7 +16,12 @@ use std::io::Write;
 const STACK_SIZE: usize = 1 << 30;
 
 /// Compiles programs to CIL and runs them in the CIL virtual machine.
-pub struct CilBackend;
+#[derive(Default)]
+pub struct CilBackend {
+    /// Collect garbage at every safepoint after an allocation, to test that
+    /// the collector sees every root.
+    pub gc_stress: bool,
+}
 
 impl Backend for CilBackend {
     fn execute(&self, program: &CheckedProgram, out: &mut (dyn Write + Send)) -> Result<(), RuntimeError> {
@@ -25,7 +30,7 @@ impl Backend for CilBackend {
         std::thread::scope(|s| {
             std::thread::Builder::new()
                 .stack_size(STACK_SIZE)
-                .spawn_scoped(s, || vm::run(&cil, out))
+                .spawn_scoped(s, || vm::run(&cil, out, self.gc_stress))
                 .map_err(|e| {
                     RuntimeError::new(format!("Cannot start the virtual machine: {}", e), Span::default())
                 })?

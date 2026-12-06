@@ -44,7 +44,7 @@ pub const BACKENDS: [&str; 3] = ["cil", "interpreter", "mips"];
 
 fn backend(name: &str) -> Option<Box<dyn Backend>> {
     match name {
-        "cil" => Some(Box::new(CilBackend)),
+        "cil" => Some(Box::new(CilBackend::default())),
         "interpreter" => Some(Box::new(Interpreter)),
         "mips" => Some(Box::new(MipsBackend)),
         _ => None,

@@ -22,7 +22,11 @@ use std::path::{Path, PathBuf};
 /// simulator (`brew install spim`) and is skipped without it.
 fn backends() -> Vec<(&'static str, Box<dyn Backend>)> {
     let mut backends: Vec<(&'static str, Box<dyn Backend>)> =
-        vec![("interpreter", Box::new(Interpreter)), ("cil", Box::new(CilBackend))];
+        vec![
+            ("interpreter", Box::new(Interpreter)),
+            ("cil", Box::new(CilBackend::default())),
+            ("cil-gc-stress", Box::new(CilBackend { gc_stress: true })),
+        ];
 
     if spim_available() {
         backends.push(("mips", Box::new(MipsBackend)));
