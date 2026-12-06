@@ -1,1 +1,165 @@
 # rusty-hulk
+
+A compiler for [HULK](https://github.com/matcom/hulk), the teaching language
+of MatCom (University of Havana), written in Rust. It follows the path of the
+HULK book: from source to a type-checked program, to CIL (the book's BANNER
+three-address code), to MIPS32 assembly, with a garbage collector.
+
+```
+             parser            semantic check            lowering            code generation
+ .hulk  ─────────────▶  AST  ─────────────────▶ checked ──────────▶  CIL  ─────────────────▶ MIPS32
+                                 (inference)    program                │                      │
+                                                   │                   ▼                      ▼
+                                                   ▼               CIL virtual           SPIM simulator
+                                              interpreter          machine (default)     (--backend mips)
+```
+
+## Features
+
+- **The core of HULK**: expressions, `let`, `if`/`elif`/`else`, `while`,
+  `for`, functions, types with inheritance and `base`, protocols, vectors and
+  generators, `is`/`as`, and the builtins (`print`, `sqrt`, `sin`, `cos`,
+  `exp`, `log`, `rand`, `range`, `PI`, `E`).
+- **Functors and lambdas**: functions as values, closures, and conformance of
+  functions to protocols with an `invoke` method.
+- **Type inference** of variables, arguments, return types and properties,
+  with clear error messages and their position.
+- **Three backends** that behave exactly alike, down to the digits they print
+  and the position of runtime errors:
+  - a tree-walking **interpreter**, the reference of the tests;
+  - **CIL**, a three-address code with `.TYPES`, `.DATA` and `.CODE`, run in a
+    virtual machine (the default);
+  - **MIPS32** assembly with a hand-written runtime, run with SPIM.
+- **64-bit NaN-boxed values** in CIL and MIPS: numbers are plain doubles, and
+  booleans, pointers and `null` live in the NaN space.
+- **Mark-sweep garbage collector** in the CIL virtual machine and the MIPS
+  runtime.
+
+## Getting started
+
+You need [Rust](https://www.rust-lang.org/tools/install). The MIPS backend
+also needs the SPIM simulator:
+
+```sh
+brew install spim        # macOS; on Linux, your package manager's spim
+```
+
+Build and run the tests:
+
+```sh
+cargo build
+cargo test               # skips the MIPS backend if spim is not installed
+```
+
+Install the `rusty-hulk` binary, or use `cargo run --` in its place:
+
+```sh
+cargo install --path .
+```
+
+## Usage
+
+```sh
+rusty-hulk compile program.hulk                        # check a program
+rusty-hulk run program.hulk                            # run it (CIL)
+rusty-hulk run --backend interpreter program.hulk      # with the interpreter
+rusty-hulk run --backend mips program.hulk             # compiled to MIPS, with SPIM
+rusty-hulk cil program.hulk                            # print its CIL
+rusty-hulk mips program.hulk > program.s               # print its MIPS assembly
+rusty-hulk --help run                                  # help of a command
+```
+
+## Example
+
+```hulk
+protocol Speaker {
+    speak(): String;
+}
+
+type Animal(name: String) {
+    name = name;
+    speak(): String => "...";
+    describe(): String => self.name @@ "says" @@ self.speak();
+}
+
+type Dog inherits Animal {
+    speak(): String => "woof";
+}
+
+function fib(n: Number): Number => if (n < 2) n else fib(n - 1) + fib(n - 2);
+
+let pets = [new Dog("Rex"), new Animal("Tom")] in {
+    for (pet in pets) print(pet.describe());
+    print([fib(n) | n in range(0, 10)]);
+    print(pets[0] is Speaker);
+    print(sqrt(2) / 2);
+};
+```
+
+With any backend:
+
+```
+Rex says woof
+Tom says ...
+[0, 1, 1, 2, 3, 5, 8, 13, 21, 34]
+true
+0.707106781186548
+```
+
+Errors are reported with their position:
+
+```
+$ rusty-hulk run broken.hulk
+Runtime error at line 1, column 28: Index 5 out of range for vector of size 3
+```
+
+And `rusty-hulk cil` shows what the program is compiled to:
+
+```
+function Dog.speak {
+    PARAM self ;
+    LOCAL t0 ;
+    t0 = LOAD s2 ;
+    RETURN t0 ;
+}
+```
+
+## Tests
+
+- `tests/programs/`: HULK programs with their expected output (`.out`) or
+  runtime error (`.err`), run with **every backend**: the interpreter, CIL,
+  MIPS, and CIL and MIPS with the garbage collector in stress mode. Write the
+  expected files of a new program with
+  `HULK_BLESS=1 cargo test --test programs_test`, and review them.
+- `tests/semantic_test.rs` and `tests/parser_test.rs`: error messages and
+  inferred types.
+- `tests/cil_test.rs`: the format of the CIL; `tests/mips_test.rs`: the MIPS
+  collector frees memory.
+
+## Project layout
+
+```
+src/
+  hulk_parser/          LALRPOP grammar, with error recovery
+  hulk_ast/             the AST
+  hulk_semantic_check/  type collection, inference and checking; CheckedProgram
+  hulk_backend/         the Backend trait, number formatting and shared math
+  hulk_interpreter/     tree-walking interpreter
+  hulk_cil/             CIL: lowering, printer and virtual machine
+  hulk_mips/            MIPS32 code generation and its runtime (runtime.s)
+  hulk_cli.rs           the commands
+docs/LANGUAGE.md        the HULK dialect implemented, CIL, MIPS and memory
+CLAUDE.md               notes for working on the code
+CHANGELOG.md            what changed
+```
+
+## Documentation
+
+[`docs/LANGUAGE.md`](docs/LANGUAGE.md) describes the language as implemented,
+with references to the official specification and every decision where the
+specification is silent, plus the design of CIL, the MIPS backend and the
+garbage collector.
+
+## License
+
+[MIT](LICENSE)
