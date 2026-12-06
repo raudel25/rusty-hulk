@@ -770,3 +770,40 @@ fn arguments_inferred_from_calls_are_not_reported() {
 fn uninferred_types_do_not_cascade() {
     single_error("let x = y in x;", "Variable y is not defined");
 }
+
+#[test]
+fn override_with_the_same_signature() {
+    let code = "
+    type A { m(x: Number): Number => x; }
+    type B inherits A { m(y: Number): Number => y + 1; }
+    type C inherits A { m(z) => z * 2; }
+    type D { toString(): String => \"D\"; }
+    1;
+    ";
+
+    assert!(semantic_errors(code).is_empty());
+}
+
+#[test]
+fn override_with_a_different_signature() {
+    single_error(
+        "type A { m(x: Number): Number => x; } type B inherits A { m(x: String): Number => 1; } 1;",
+        "Method m of type B must have the signature (Number) -> Number of the method it overrides, got (String) -> Number",
+    );
+    single_error(
+        "type A { m(): Number => 1; } type B inherits A { m(): String => \"a\"; } 1;",
+        "Method m of type B must have the signature () -> Number of the method it overrides, got () -> String",
+    );
+    single_error(
+        "type D { toString(): Number => 1; } 1;",
+        "Method toString of type D must have the signature () -> String of the method it overrides, got () -> Number",
+    );
+}
+
+#[test]
+fn override_in_a_grandchild() {
+    single_error(
+        "type A { m(): Number => 1; } type B inherits A { } type C inherits B { m(): Boolean => true; } 1;",
+        "Method m of type C must have the signature () -> Number of the method it overrides, got () -> Boolean",
+    );
+}

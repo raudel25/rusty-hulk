@@ -149,6 +149,61 @@ impl<'a> TypeInference<'a> {
         }
     }
 
+    /// Argument and return types, annotated or inferred, if all are known.
+    fn signature(f: &HulkFunctionRef) -> Option<(Vec<HulkTypeRef>, HulkTypeRef)> {
+        let var_context = HulkFunction::get_var_context(f);
+        let args = HulkFunction::get_args(f)
+            .into_iter()
+            .map(|(arg, annotation)| {
+                annotation.or_else(|| {
+                    VarCollectorContext::get_variable(&var_context, arg.as_str())
+                        .and_then(|state| state.get_type())
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
+
+        Some((args, HulkFunction::get_return_type(f)?))
+    }
+
+    fn describe_signature((args, return_type): &(Vec<HulkTypeRef>, HulkTypeRef)) -> String {
+        let args: Vec<String> = args.iter().map(|t| HulkType::get_name(t)).collect();
+
+        format!("({}) -> {}", args.join(", "), HulkType::get_name(return_type))
+    }
+
+    /// A method that overrides an inherited one must keep its signature.
+    fn check_override(&mut self, d: &DecFunc, f: &HulkFunctionRef) {
+        if self.pass != Pass::Check {
+            return;
+        }
+
+        let Some(current_type) = self.current_type.clone() else { return };
+        let inherited = HulkType::get_parent(&current_type)
+            .and_then(|parent| HulkType::get_function(&parent, d.name().as_str()));
+        let Some(inherited) = inherited else { return };
+
+        let (Some(own), Some(expected)) = (Self::signature(f), Self::signature(&inherited)) else {
+            return;
+        };
+
+        let same = own.0.len() == expected.0.len()
+            && own.0.iter().zip(&expected.0).all(|(a, b)| Rc::ptr_eq(a, b))
+            && Rc::ptr_eq(&own.1, &expected.1);
+
+        if !same {
+            self.report(SemanticError::new(
+                format!(
+                    "Method {} of type {} must have the signature {} of the method it overrides, got {}",
+                    d.name(),
+                    HulkType::get_name(&current_type),
+                    Self::describe_signature(&expected),
+                    Self::describe_signature(&own)
+                ),
+                d.span(),
+            ));
+        }
+    }
+
     fn check_inferred_variable(&mut self, what: &str, d: &DecVar, context: &VarCollectorContextRef) {
         let inferred = VarCollectorContext::get_variable(context, d.name().as_str())
             .and_then(|state| state.get_type())
@@ -576,6 +631,7 @@ impl NodeVisitor<()> for TypeInference<'_> {
                 None => "function",
             };
             self.check_inferred_function(kind, d.name().as_str(), &f, &d.span());
+            self.check_override(d, &f);
 
             self.refresh_function_value(d.name().as_str(), &f);
 
