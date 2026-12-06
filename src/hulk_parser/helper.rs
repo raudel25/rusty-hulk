@@ -1,4 +1,4 @@
-use crate::hulk_ast::{BinaryOp, DecFunc, DecType, DecVar, Error, Expr, Node, Span, UnaryOp};
+use crate::hulk_ast::{BinaryOp, DecFunc, DecType, DecVar, Error, Expr, ImpType, Node, Span, UnaryOp};
 use crate::hulk_parser::CustomParseError;
 
 pub fn make_binary_op(l: Expr, op: BinaryOp, r: Expr, start: usize, end: usize) -> Expr {
@@ -162,5 +162,20 @@ pub fn single_dec_var(errors: &mut Vec<CustomParseError>, expr: Expr) -> DecVar 
             });
             DecVar::Error
         }
+    }
+}
+
+pub fn make_lambda(
+    args: Vec<DecVar>,
+    return_type: Option<ImpType>,
+    expr: Expr,
+    start: usize,
+    end: usize,
+) -> Expr {
+    Expr::Lambda {
+        args,
+        return_type,
+        expr: Box::new(expr),
+        span: Span::new(start, end),
     }
 }

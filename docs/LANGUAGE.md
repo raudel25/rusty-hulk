@@ -190,6 +190,10 @@ function apply(f: (Number) -> Number, x: Number) => f(x);
 apply((y: Number) => y * 2, 21);
 ```
 
+Lambdas can annotate their arguments and, with parentheses, their return type:
+`(x: Number): Boolean => x > 0`, `(x): Boolean => ...`, `(a, b): Number => ...`,
+`(): Number => 1`.
+
 `(A, B) -> R` is the type of values with an `invoke(a: A, b: B): R` method.
 Global functions and lambdas can be used as values, and any object with an
 `invoke` method can be called as `obj(args)`.
@@ -252,7 +256,9 @@ Inference runs before checking (L699):
 - **Constructor arguments** are inferred from their use in the property
   initializers and in the arguments passed to the parent (L724). If the methods
   fix the type of a property, its initializer is refined with it.
-- **Return types** without annotation take the type of the body.
+- **Return types** without annotation take the type of the body. With an
+  annotation, a returned untyped value is used as that type: in
+  `function f(x): Number => x`, `x` is a `Number` (also for lambdas).
 - An untyped operand of `@` or `@@` is inferred as a `String` ("in principle,
   only `String`" supports it, L769).
 - Functions can be recursive, and can depend on functions declared later.
@@ -295,7 +301,6 @@ The compiler reports, with their position:
 - **Functors (partially):** passing a function or lambda where a protocol with
   `invoke` declared by the program is expected (L1138), and inferring the
   arguments of a lambda from that protocol.
-- **Lambda return annotations:** `(x: Number): Boolean => ...` (L1172).
 - **Protocol extension variance:** a protocol that redefines an inherited method
   is not checked against the variance rules (L869).
 - **`Enumerable`:** the protocol with `iter()` and `for` over enumerables

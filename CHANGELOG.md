@@ -10,6 +10,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Keyword expressions (`let`, `if`, `while`, `for`) as the last operand of an
   operator, as in `total + if (c) 1 else 0`.
 - Generator vectors with a single bar, `[x ^ 2 | x in range(1, 10)]`.
+- Return type annotations in lambdas, `(x: Number): Boolean => x > 0`. A
+  declared return type also infers untyped returned arguments, in lambdas and
+  functions.
 - `base(args)` in methods, calling the closest inherited implementation.
 - Builtin `Range` type, returned by `range` and implementing `Iterable` and
   `Number*`.

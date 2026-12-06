@@ -383,3 +383,23 @@ fn bar_in_vectors_is_still_or() {
         other => panic!("expected a generator, got {:?}", other),
     }
 }
+
+#[test]
+fn lambdas_with_return_type() {
+    for code in [
+        "(x: Number): Boolean => x > 0;",
+        "(x): Boolean => x > 0;",
+        "(a, b): Number => a + b;",
+        "(): Number => 1;",
+    ] {
+        match main_expr(code) {
+            Expr::Lambda { return_type, .. } => assert!(return_type.is_some(), "{}", code),
+            other => panic!("expected a lambda in {}, got {:?}", code, other),
+        }
+    }
+
+    match main_expr("(x: Number) => x;") {
+        Expr::Lambda { return_type, .. } => assert!(return_type.is_none()),
+        other => panic!("expected a lambda, got {:?}", other),
+    }
+}

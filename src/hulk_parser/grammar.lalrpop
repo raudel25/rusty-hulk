@@ -186,11 +186,16 @@ pub Expr: Expr = {
 // Lambda expressions
 
 pub LambdaExpr: Expr = {
-    <start:@L> <args:Atom> "=>" <expr:Expr> <end:@R> => Expr::Lambda{args: vec![single_dec_var(errors,args)], expr:Box::new(expr), span: Span::new(start, end)},
-    <start:@L> <v:DecVarWithType> "=>" <expr:Expr> <end:@R> => Expr::Lambda{args: vec![v], expr:Box::new(expr), span: Span::new(start, end)},
-    <start:@L> "(" <v:DecVarWithType> ")" "=>" <expr:Expr> <end:@R> => Expr::Lambda{args: vec![v], expr:Box::new(expr), span: Span::new(start, end)},
-    <start:@L> "(" <v:DecVar> "," <list:DecVarList> ")" "=>" <expr:Expr> <end:@R> => Expr::Lambda{args: make_list(v,list), expr:Box::new(expr), span: Span::new(start, end)},
-    <start:@L> "(" ")" "=>" <expr:Expr> <end:@R> => Expr::Lambda{args: vec![], expr:Box::new(expr), span: Span::new(start, end)}
+    <start:@L> <args:Atom> "=>" <expr:Expr> <end:@R> => make_lambda(vec![single_dec_var(errors, args)], None, expr, start, end),
+    <start:@L> <v:DecVarWithType> "=>" <expr:Expr> <end:@R> => make_lambda(vec![v], None, expr, start, end),
+    <start:@L> "(" <v:DecVarWithType> ")" "=>" <expr:Expr> <end:@R> => make_lambda(vec![v], None, expr, start, end),
+    <start:@L> "(" <v:DecVar> "," <list:DecVarList> ")" "=>" <expr:Expr> <end:@R> => make_lambda(make_list(v, list), None, expr, start, end),
+    <start:@L> "(" ")" "=>" <expr:Expr> <end:@R> => make_lambda(vec![], None, expr, start, end),
+    // With a return type: (x: Number): Boolean => ...
+    <start:@L> "(" <arg:Expr> ")" ":" <t:ImpType> "=>" <expr:Expr> <end:@R> => make_lambda(vec![single_dec_var(errors, arg)], Some(t), expr, start, end),
+    <start:@L> "(" <v:DecVarWithType> ")" ":" <t:ImpType> "=>" <expr:Expr> <end:@R> => make_lambda(vec![v], Some(t), expr, start, end),
+    <start:@L> "(" <v:DecVar> "," <list:DecVarList> ")" ":" <t:ImpType> "=>" <expr:Expr> <end:@R> => make_lambda(make_list(v, list), Some(t), expr, start, end),
+    <start:@L> "(" ")" ":" <t:ImpType> "=>" <expr:Expr> <end:@R> => make_lambda(vec![], Some(t), expr, start, end)
 }
 
 // Loop expressions

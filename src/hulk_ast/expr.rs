@@ -87,6 +87,7 @@ pub enum Expr {
     },
     Lambda {
         args: Vec<DecVar>,
+        return_type: Option<ImpType>,
         expr: Box<Expr>,
         span: Span,
     },

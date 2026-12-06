@@ -667,6 +667,21 @@ impl NodeVisitor<()> for TypeInference<'_> {
             self.current_context = aux;
             (self.method_context, self.current_method) = aux_method;
 
+            if let (DecFunc::WithType { .. }, Some(declared)) =
+                (d, HulkFunction::get_return_type(&f))
+            {
+                // A returned untyped value is used as the declared type.
+                let aux = self.current_context.clone();
+                self.current_context = HulkFunction::get_var_context(&f);
+                inference_expr(
+                    self.type_context,
+                    &self.current_context,
+                    body,
+                    InferenceState::Child(declared),
+                );
+                self.current_context = aux;
+            }
+
             if let (DecFunc::WithType { .. }, Some(body_type), Some(declared)) =
                 (d, &body_type, HulkFunction::get_return_type(&f))
             {
@@ -1387,7 +1402,12 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         self.type_context.get_hulk_type(BOOLEAN_TYPE)
     }
 
-    fn visit_lambda(&mut self, args: &Vec<DecVar>, inner: &Expr) -> Option<HulkTypeRef> {
+    fn visit_lambda(
+        &mut self,
+        args: &Vec<DecVar>,
+        return_type: &Option<ImpType>,
+        inner: &Expr,
+    ) -> Option<HulkTypeRef> {
         let child = VarCollectorContext::new_child(&self.current_context);
         let mut args_name = vec![];
 
@@ -1415,7 +1435,36 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         let aux = self.current_context.clone();
         self.current_context = child;
 
-        let inner_type = self.visit_expr(inner);
+        let mut inner_type = self.visit_expr(inner);
+
+        if let Some(return_type) = return_type {
+            match visit_imp_type(self.type_context, return_type) {
+                Ok(declared) => {
+                    if let Some(body_type) = &inner_type {
+                        if self.pass == Pass::Check && !HulkType::is_subtype_of(body_type, &declared) {
+                            self.report(SemanticError::new(
+                                format!(
+                                    "Lambda is declared to return {} but returns {}",
+                                    HulkType::get_name(&declared),
+                                    HulkType::get_name(body_type)
+                                ),
+                                inner.span(),
+                            ));
+                        }
+                    }
+
+                    // A returned untyped value is used as the declared type.
+                    inference_expr(
+                        self.type_context,
+                        &self.current_context,
+                        inner,
+                        InferenceState::Child(declared.clone()),
+                    );
+                    inner_type = Some(declared);
+                }
+                Err(error) => self.report(error),
+            }
+        }
 
         for arg in args {
             let context = self.current_context.clone();

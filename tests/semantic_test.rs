@@ -993,3 +993,25 @@ fn keyword_expression_operands() {
         Some("Number[]".to_string())
     );
 }
+
+#[test]
+fn lambda_return_type() {
+    assert_eq!(
+        main_type("let f = (x: Number): Boolean => x > 0 in f(1);"),
+        Some("Boolean".to_string())
+    );
+    single_error(
+        "(x: Number): String => x;",
+        "Lambda is declared to return String but returns Number",
+    );
+    single_error("(x: Number): Nope => x;", "Hulk Type Nope is not defined");
+}
+
+#[test]
+fn returned_arguments_take_the_declared_type() {
+    assert_eq!(
+        main_type("let f = (x): Number => x in f(1);"),
+        Some("Number".to_string())
+    );
+    assert!(semantic_errors("function f(x): Number => x; f(1);").is_empty());
+}

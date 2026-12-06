@@ -203,7 +203,7 @@ impl ExprVisitor<()> for ReferenceCollector {
         self.visit_expr(inner);
     }
 
-    fn visit_lambda(&mut self, _: &Vec<DecVar>, inner: &Expr) {
+    fn visit_lambda(&mut self, _: &Vec<DecVar>, _: &Option<ImpType>, inner: &Expr) {
         self.visit_expr(inner);
     }
 

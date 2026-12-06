@@ -76,8 +76,11 @@ pub trait ExprVisitor<R> {
                 span,
             } => self.visit_is(inner, imp_type, span),
             Expr::Lambda {
-                args, expr: inner, ..
-            } => self.visit_lambda(args, inner),
+                args,
+                return_type,
+                expr: inner,
+                ..
+            } => self.visit_lambda(args, return_type, inner),
             Expr::Error => self.visit_error(),
         }
     }
@@ -102,6 +105,6 @@ pub trait ExprVisitor<R> {
     fn visit_index(&mut self, arr: &Expr, idx: &Expr, span: &Span) -> R;
     fn visit_as(&mut self, inner: &Expr, imp_type: &ImpType, span: &Span) -> R;
     fn visit_is(&mut self, inner: &Expr, imp_type: &ImpType, span: &Span) -> R;
-    fn visit_lambda(&mut self, args: &Vec<DecVar>, inner: &Expr) -> R;
+    fn visit_lambda(&mut self, args: &Vec<DecVar>, return_type: &Option<ImpType>, inner: &Expr) -> R;
     fn visit_error(&mut self) -> R;
 }
