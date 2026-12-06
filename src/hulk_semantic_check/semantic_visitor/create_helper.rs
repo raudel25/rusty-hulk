@@ -5,6 +5,7 @@ use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
 };
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
+use crate::hulk_semantic_check::semantic_visitor::type_inference::SYSTEM_TYPE;
 
 pub fn create_vector(context: &mut TypeCollectorContext, inner_type: HulkTypeRef) -> HulkTypeRef {
     let inner_name = HulkType::get_name(&inner_type);
@@ -106,6 +107,20 @@ pub fn create_invoke_from_f(
         args.into_iter().map(|arg| arg.unwrap()).collect(),
         return_type.unwrap(),
     ))
+}
+
+/// Creates the value of a function: a type whose `invoke` is the function and
+/// that implements the protocol of its signature, when it is fully typed.
+pub fn create_function_value(context: &mut TypeCollectorContext, f: &HulkFunctionRef) -> HulkTypeRef {
+    let value = HulkType::new(SYSTEM_TYPE.to_string(), false);
+
+    if let Some(invoke) = create_invoke_from_f(context, f) {
+        HulkType::set_protocol(&value, invoke);
+    }
+
+    HulkType::set_function_with_name(&value, INVOKE_FUNCTION.to_string(), f.clone());
+
+    value
 }
 
 pub fn create_indexable(

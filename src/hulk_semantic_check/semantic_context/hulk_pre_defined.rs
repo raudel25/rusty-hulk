@@ -1,6 +1,12 @@
 use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
-use crate::hulk_semantic_check::semantic_context::hulk_type::HulkType;
+use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
+use crate::hulk_semantic_check::semantic_context::var_collector_context::{
+    InferenceState, VarCollectorContext,
+};
+use crate::hulk_semantic_check::semantic_visitor::create_helper::{
+    create_function_value, create_iterable,
+};
 
 pub const OBJECT_TYPE: &str = "Object";
 pub const STRING_TYPE: &str = "String";
@@ -25,6 +31,18 @@ pub const SET_INDEX_FUNCTION: &str = "setIndex";
 pub const COMPARE_TO_FUNCTION: &str = "compareTo";
 
 pub const INVOKE_FUNCTION: &str = "invoke";
+
+pub const PRINT_FUNCTION: &str = "print";
+pub const SQRT_FUNCTION: &str = "sqrt";
+pub const SIN_FUNCTION: &str = "sin";
+pub const COS_FUNCTION: &str = "cos";
+pub const EXP_FUNCTION: &str = "exp";
+pub const LOG_FUNCTION: &str = "log";
+pub const RAND_FUNCTION: &str = "rand";
+pub const RANGE_FUNCTION: &str = "range";
+
+pub const PI_CONSTANT: &str = "PI";
+pub const E_CONSTANT: &str = "E";
 
 pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
     let object = HulkType::new(OBJECT_TYPE.to_string(), false);
@@ -86,4 +104,62 @@ pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
     HulkType::set_function(&indexable, set_index);
 
     HulkType::set_function(&comparable, compare_to);
+}
+
+pub fn hulk_pre_defined_functions(context: &mut TypeCollectorContext) {
+    let object = context.get_hulk_type(OBJECT_TYPE).unwrap();
+    let number = context.get_hulk_type(NUMBER_TYPE).unwrap();
+    let number_iterable = create_iterable(context, number.clone());
+
+    let unary_number = |name: &'static str| {
+        (
+            name,
+            vec![("x", number.clone())],
+            number.clone(),
+        )
+    };
+
+    let functions: Vec<(&str, Vec<(&str, HulkTypeRef)>, HulkTypeRef)> = vec![
+        (PRINT_FUNCTION, vec![("value", object.clone())], object.clone()),
+        unary_number(SQRT_FUNCTION),
+        unary_number(SIN_FUNCTION),
+        unary_number(COS_FUNCTION),
+        unary_number(EXP_FUNCTION),
+        (
+            LOG_FUNCTION,
+            vec![("base", number.clone()), ("x", number.clone())],
+            number.clone(),
+        ),
+        (RAND_FUNCTION, vec![], number.clone()),
+        (
+            RANGE_FUNCTION,
+            vec![("min", number.clone()), ("max", number.clone())],
+            number_iterable,
+        ),
+    ];
+
+    for (name, args, return_type) in functions {
+        let args = args
+            .into_iter()
+            .map(|(arg, t)| (arg.to_string(), Some(t)))
+            .collect();
+        let f = HulkFunction::new(name.to_string(), args, Some(return_type));
+
+        let value = create_function_value(context, &f);
+        VarCollectorContext::set_variable_with_state(
+            &context.main_context,
+            name,
+            InferenceState::Equal(value),
+        );
+
+        context.set_function(f);
+    }
+
+    for name in [PI_CONSTANT, E_CONSTANT] {
+        VarCollectorContext::set_variable_with_state(
+            &context.main_context,
+            name,
+            InferenceState::Equal(number.clone()),
+        );
+    }
 }

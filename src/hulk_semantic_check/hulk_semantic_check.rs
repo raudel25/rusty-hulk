@@ -1,6 +1,8 @@
 use crate::hulk_ast::{Node, Span};
 use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
-use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::hulk_pre_defined_types;
+use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
+    hulk_pre_defined_functions, hulk_pre_defined_types,
+};
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::sematic_error::SemanticError;
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
@@ -20,6 +22,7 @@ pub fn main_type(program: &Vec<Node>) -> Result<Option<String>, Vec<SemanticErro
     let mut context = TypeCollectorContext::new();
 
     hulk_pre_defined_types(&mut context);
+    hulk_pre_defined_functions(&mut context);
 
     let mut all_errors = Vec::new();
 
@@ -198,6 +201,7 @@ mod tests {
         let mut context = TypeCollectorContext::new();
 
         hulk_pre_defined_types(&mut context);
+        hulk_pre_defined_functions(&mut context);
         collect_types(&mut context, &program).expect("type errors");
         collect_functions(&mut context, &program).expect("function errors");
         inference_type(&mut context, &program);

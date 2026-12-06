@@ -185,3 +185,45 @@ fn duplicate_constructor_arguments() {
 
     assert_eq!(errors, vec!["Argument x is already declared in Point".to_string()]);
 }
+
+#[test]
+fn predefined_math_functions() {
+    for code in ["sqrt(4);", "sin(PI);", "cos(0);", "exp(1);", "log(2, 8);", "rand();"] {
+        assert_eq!(main_type(code), Some("Number".to_string()), "{}", code);
+    }
+}
+
+#[test]
+fn predefined_constants() {
+    assert_eq!(main_type("PI;"), Some("Number".to_string()));
+    assert_eq!(main_type("E;"), Some("Number".to_string()));
+}
+
+#[test]
+fn predefined_print() {
+    assert_eq!(main_type("print(\"hello\");"), Some("Object".to_string()));
+}
+
+#[test]
+fn predefined_range() {
+    assert_eq!(main_type("range(0, 10);"), Some("Number*".to_string()));
+    assert_eq!(
+        main_type("for (i in range(0, 10)) i;"),
+        Some("Number".to_string())
+    );
+}
+
+#[test]
+fn predefined_functions_cannot_be_redefined() {
+    let errors = semantic_errors("function print(x) => x; 1;");
+
+    assert_eq!(errors, vec!["Function with name print already declared".to_string()]);
+}
+
+#[test]
+fn predefined_names_can_be_shadowed() {
+    assert_eq!(
+        main_type("let sqrt = \"no\" in sqrt;"),
+        Some("String".to_string())
+    );
+}

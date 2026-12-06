@@ -12,7 +12,7 @@ use crate::hulk_semantic_check::semantic_context::var_collector_context::{
     InferenceState, VarCollectorContext, VarCollectorContextRef,
 };
 use crate::hulk_semantic_check::semantic_visitor::create_helper::{
-    create_invoke_from_f, create_iterable, create_vector,
+    create_function_value, create_iterable, create_vector,
 };
 use crate::hulk_semantic_check::semantic_visitor::inference_helper::{
     inference_binary_op, inference_binary_op_inner, inference_dec_var_expr, inference_expr,
@@ -134,11 +134,7 @@ impl NodeVisitor<()> for TypeInference<'_> {
             );
         }
 
-        let new_type = HulkType::new(SYSTEM_TYPE.to_string(), false);
-        if let Some(invoke) = create_invoke_from_f(self.type_context, &f) {
-            HulkType::set_protocol(&new_type, invoke);
-        }
-        HulkType::set_function_with_name(&new_type, INVOKE_FUNCTION.to_string(), f);
+        let new_type = create_function_value(self.type_context, &f);
 
         let context = match &self.current_type {
             Some(current_type) => &HulkType::get_property_context(current_type),
@@ -615,11 +611,7 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         }
         HulkFunction::set_var_context(&f, self.current_context.clone());
 
-        let new_type = HulkType::new(SYSTEM_TYPE.to_string(), false);
-        if let Some(invoke) = create_invoke_from_f(self.type_context, &f) {
-            HulkType::set_protocol(&new_type, invoke);
-        }
-        HulkType::set_function(&new_type, f);
+        let new_type = create_function_value(self.type_context, &f);
 
         self.current_context = aux;
         Some(new_type)
