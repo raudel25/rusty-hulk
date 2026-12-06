@@ -664,3 +664,64 @@ fn indexing() {
     single_error("[1, 2][\"a\"];", "Index must be Number, got String");
     assert_eq!(main_type("[1, 2][0];"), Some("Number".to_string()));
 }
+
+#[test]
+fn variables_take_the_type_of_their_initial_value() {
+    single_error(
+        "let a = 1 in a := \"s\";",
+        "Cannot assign String to variable a of type Number",
+    );
+    assert!(semantic_errors("let a = 1 in a := 2;").is_empty());
+    assert!(semantic_errors("let a: Object = 1 in a := \"s\";").is_empty());
+}
+
+#[test]
+fn assignment_targets() {
+    single_error("self := 1;", "Variable self is not defined");
+    single_error(
+        "type A { m() => self := new A(); } 1;",
+        "Cannot assign to self",
+    );
+    single_error("PI := 3;", "Cannot assign to constant PI");
+    single_error("print := 3;", "Cannot assign to function print");
+    single_error("1 := 2;", "Invalid assignment target");
+}
+
+#[test]
+fn property_assignment() {
+    assert!(semantic_errors("type A { x = 1; set() => self.x := 2; } 1;").is_empty());
+    single_error(
+        "type A { x = 1; set() => self.x := \"a\"; } 1;",
+        "Cannot assign String to property x of type Number",
+    );
+    single_error(
+        "type A { m() => 1; set() => self.m := 2; } 1;",
+        "Cannot assign to method m",
+    );
+}
+
+#[test]
+fn vector_element_assignment() {
+    assert!(semantic_errors("let v = [1, 2] in v[0] := 3;").is_empty());
+    single_error(
+        "let v = [1, 2] in v[0] := \"a\";",
+        "Cannot assign String to vector element of type Number",
+    );
+}
+
+#[test]
+fn missing_method() {
+    single_error("type A { } new A().m();", "Type A has no method m");
+}
+
+#[test]
+fn properties_are_private() {
+    single_error(
+        "type A { x = 1; } let a = new A() in a.x;",
+        "Property x of type A is private",
+    );
+    single_error(
+        "type A { get() => self.y; } 1;",
+        "Type A has no property y",
+    );
+}

@@ -88,6 +88,32 @@ impl VarCollectorContext {
             .insert(name.to_string(), InferenceState::None);
     }
 
+    /// Declares a variable in this scope, replacing any previous state.
+    pub fn declare_variable(context_ref: &VarCollectorContextRef, name: &str, state: InferenceState) {
+        context_ref
+            .borrow_mut()
+            .variables
+            .insert(name.to_string(), state);
+    }
+
+    /// The scope where a visible variable is declared.
+    pub fn find_declaring_context(
+        context_ref: &VarCollectorContextRef,
+        name: &str,
+    ) -> Option<VarCollectorContextRef> {
+        let mut current = Some(context_ref.clone());
+
+        while let Some(context) = current {
+            if context.borrow().variables.contains_key(name) {
+                return Some(context);
+            }
+
+            current = context.borrow().parent.clone();
+        }
+
+        None
+    }
+
     /// Refines the state of an already declared variable in the scope where it
     /// was declared. Returns false if the variable is not declared.
     pub fn update_variable(

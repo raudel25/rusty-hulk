@@ -91,6 +91,17 @@ impl HulkType {
         Self::get_parent(type_ref).and_then(|parent| Self::get_property(&parent, name))
     }
 
+    /// Inference state of a property declared in the type or an ancestor.
+    pub fn get_property_state(type_ref: &HulkTypeRef, name: &str) -> Option<InferenceState> {
+        let property_context = Self::get_property_context(type_ref);
+
+        if let Some(state) = VarCollectorContext::get_variable(&property_context, name) {
+            return Some(state);
+        }
+
+        Self::get_parent(type_ref).and_then(|parent| Self::get_property_state(&parent, name))
+    }
+
     /// Refines the state of a property in the type that declares it. Returns
     /// false if no ancestor declares it.
     pub fn update_property(type_ref: &HulkTypeRef, name: &str, state: InferenceState) -> bool {

@@ -22,6 +22,7 @@ use crate::hulk_semantic_check::semantic_visitor::inference_helper::{
 use crate::hulk_semantic_check::semantic_visitor::visit_helper::{visit_dec_var, visit_imp_type};
 use crate::hulk_semantic_check::SemanticError;
 use crate::hulk_visitor::{ExprVisitor, NodeVisitor};
+use std::rc::Rc;
 
 #[derive(PartialEq)]
 enum Pass {
@@ -192,6 +193,102 @@ impl<'a> TypeInference<'a> {
                 inherits_args,
                 &args_type,
             );
+        }
+    }
+
+    /// Reports assignments to something that is not a variable, a property
+    /// through self or a vector element, to self or global names, and values
+    /// that do not fit the type of the target.
+    fn check_assign(
+        &mut self,
+        target: &Expr,
+        value: &Option<HulkTypeRef>,
+        target_type: &Option<HulkTypeRef>,
+        span: &Span,
+    ) {
+        if self.pass != Pass::Check {
+            return;
+        }
+
+        let (description, expected) = match target {
+            Expr::Variable(name, _)
+                if name == SELF_VARIABLE && self.current_type.is_some() =>
+            {
+                self.report(SemanticError::new(
+                    "Cannot assign to self".to_string(),
+                    span.clone(),
+                ));
+                return;
+            }
+            Expr::Variable(name, _) => {
+                let Some(declaring) =
+                    VarCollectorContext::find_declaring_context(&self.current_context, name)
+                else {
+                    return;
+                };
+
+                // Only predefined constants and functions live in the main scope.
+                if Rc::ptr_eq(&declaring, &self.type_context.main_context) {
+                    let what = match self.type_context.has_function(name) {
+                        true => "function",
+                        false => "constant",
+                    };
+
+                    self.report(SemanticError::new(
+                        format!("Cannot assign to {} {}", what, name),
+                        span.clone(),
+                    ));
+                    return;
+                }
+
+                let expected = VarCollectorContext::get_variable(&declaring, name)
+                    .and_then(|state| state.upper_bound());
+
+                (format!("variable {}", name), expected)
+            }
+            Expr::Property { expr: inner, name, .. } => {
+                let inner_type = match inner.as_ref() {
+                    Expr::Variable(var, _) if var == SELF_VARIABLE => self.current_type.clone(),
+                    // Accessing it already reports that the property is private.
+                    _ => return,
+                };
+                let Some(inner_type) = inner_type else { return };
+
+                if HulkType::get_function(&inner_type, name).is_some() {
+                    self.report(SemanticError::new(
+                        format!("Cannot assign to method {}", name),
+                        span.clone(),
+                    ));
+                    return;
+                }
+
+                let expected = HulkType::get_property_state(&inner_type, name)
+                    .and_then(|state| state.upper_bound());
+
+                (format!("property {}", name), expected)
+            }
+            Expr::Index { .. } => ("vector element".to_string(), target_type.clone()),
+            _ => {
+                self.report(SemanticError::new(
+                    "Invalid assignment target".to_string(),
+                    target.span(),
+                ));
+                return;
+            }
+        };
+
+        if let (Some(expected), Some(value)) = (expected, value) {
+            if !HulkType::is_subtype_of(value, &expected) {
+                self.report(SemanticError::new(
+                    format!(
+                        "Cannot assign {} to {} of type {}",
+                        HulkType::get_name(value),
+                        description,
+                        HulkType::get_name(&expected)
+                    ),
+                    span.clone(),
+                ));
+            }
         }
     }
 
@@ -639,6 +736,7 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
             let args_type: Vec<Option<HulkTypeRef>> =
                 args.iter().map(|arg| self.visit_expr(arg)).collect();
 
+            let obj_type_name = obj_type.as_ref().map(|t| HulkType::get_name(t));
             let method = obj_type.and_then(|t| HulkType::get_function(&t, name.as_str()));
 
             if let Some(f) = method {
@@ -652,6 +750,13 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
                 );
 
                 return HulkFunction::get_return_type(&f);
+            }
+
+            if let Some(t) = obj_type_name {
+                self.report(SemanticError::new(
+                    format!("Type {} has no method {}", t, name),
+                    span.clone(),
+                ));
             }
 
             return None;
@@ -718,9 +823,11 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         None
     }
 
-    fn visit_assign(&mut self, expr_set: &Expr, expr: &Expr, _: &Span) -> Option<HulkTypeRef> {
+    fn visit_assign(&mut self, expr_set: &Expr, expr: &Expr, span: &Span) -> Option<HulkTypeRef> {
         let inference_val = self.visit_expr(expr);
         let inference_set = self.visit_expr(expr_set);
+
+        self.check_assign(expr_set, &inference_val, &inference_set, span);
 
         if let Some(set_type) = inference_set {
             inference_expr(
@@ -802,7 +909,7 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         let state = match visit_dec_var(self.type_context, d) {
             Ok((_, Some(type_v))) => InferenceState::Equal(type_v),
             Ok((_, None)) => match &element_type {
-                Some(element_type) => InferenceState::Parent(element_type.clone()),
+                Some(element_type) => InferenceState::Equal(element_type.clone()),
                 None => InferenceState::None,
             },
             Err(error) => {
@@ -888,14 +995,35 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         body_type
     }
 
-    fn visit_property(&mut self, name: &String, inner: &Expr, _: &Span) -> Option<HulkTypeRef> {
-        if let Some(inner_type) = self.visit_expr(inner) {
-            if let Some(type_v) = HulkType::get_property(&inner_type, name.as_ref()) {
-                return Some(type_v);
-            }
+    fn visit_property(&mut self, name: &String, inner: &Expr, span: &Span) -> Option<HulkTypeRef> {
+        let inner_type = self.visit_expr(inner)?;
+        let through_self = matches!(inner, Expr::Variable(var, _) if var == SELF_VARIABLE);
+
+        if HulkType::get_property_state(&inner_type, name.as_str()).is_none() {
+            self.report(SemanticError::new(
+                format!(
+                    "Type {} has no property {}",
+                    HulkType::get_name(&inner_type),
+                    name
+                ),
+                span.clone(),
+            ));
+            return None;
         }
 
-        None
+        // Properties are private: only the methods of the type reach them.
+        if !through_self {
+            self.report(SemanticError::new(
+                format!(
+                    "Property {} of type {} is private",
+                    name,
+                    HulkType::get_name(&inner_type)
+                ),
+                span.clone(),
+            ));
+        }
+
+        HulkType::get_property(&inner_type, name.as_ref())
     }
 
     fn visit_new_type(&mut self, name: &String, args: &Vec<Expr>, span: &Span) -> Option<HulkTypeRef> {

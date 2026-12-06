@@ -153,8 +153,9 @@ pub fn inference_dec_var_expr(
     d: &DecVar,
     value: Option<HulkTypeRef>,
 ) -> Result<(), SemanticError> {
+    // Without annotation, the variable takes the type of its initial value.
     let mut state = if let Some(value_type) = value {
-        InferenceState::Parent(value_type)
+        InferenceState::Equal(value_type)
     } else {
         InferenceState::None
     };
@@ -171,7 +172,9 @@ pub fn inference_dec_var_expr(
         Err(error) => Err(error),
     };
 
-    VarCollectorContext::set_variable_with_state(&context, d.name().as_str(), state);
+    // Declarations are visited again on every iteration; the new initial
+    // value replaces the previous one.
+    VarCollectorContext::declare_variable(&context, d.name().as_str(), state);
 
     result
 }
