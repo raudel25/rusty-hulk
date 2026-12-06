@@ -1,4 +1,4 @@
-use crate::hulk_ast::{DecProtocol, Node, Span};
+use crate::hulk_ast::{DecProtocol, Node};
 use crate::hulk_semantic_check::checked_program::CheckedProgram;
 use crate::hulk_semantic_check::layouts::build_layouts;
 use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
@@ -105,13 +105,7 @@ fn collect_functions(
 
     let inherits_constructor = visitor.inherits_constructor.clone();
 
-    let cycles = detect_father_cycle(context);
-    for cycle in cycles {
-        errors.push(SemanticError::new(
-            format!("Detect cycle in Hulk Types:{}", cycle.join(", ")),
-            Span::default(),
-        ))
-    }
+    errors.extend(detect_cycles(context, program));
 
     // Walking ancestors needs a hierarchy without cycles.
     if errors.is_empty() {
@@ -208,38 +202,48 @@ fn inference_type(
     (visitor.main_type, visitor.errors)
 }
 
-fn detect_father_cycle(context: &mut TypeCollectorContext) -> Vec<Vec<String>> {
-    let mut cycles = vec![];
+/// Reports every inheritance cycle once, at the declaration of its first type
+/// in the program, with the path that closes it: `A -> B -> A`.
+fn detect_cycles(context: &TypeCollectorContext, program: &Vec<Node>) -> Vec<SemanticError> {
+    let mut errors = vec![];
+    let mut in_reported_cycle: HashSet<String> = HashSet::new();
 
-    let mut black: HashSet<String> = HashSet::new();
-
-    for t in &context.get_types() {
-        if black.contains(&HulkType::get_name(t)) {
+    for node in program {
+        let (name, span, kind) = match node {
+            Node::Type { d, .. } => (d.name(), d.span(), "Inheritance"),
+            Node::Protocol { d, .. } => (d.name(), d.span(), "Protocol extension"),
+            _ => continue,
+        };
+        if in_reported_cycle.contains(name) {
             continue;
         }
 
-        let mut grey: HashSet<String> = HashSet::new();
-        HulkType::detect_father_cycle(t, &mut black, &mut grey);
+        let mut path = vec![name.clone()];
+        let mut current = context.get_hulk_type(name).and_then(|t| HulkType::get_parent(&t));
 
-        if grey.len() > 0 {
-            cycles.push(grey.iter().cloned().collect());
+        while let Some(t) = current {
+            let parent = HulkType::get_name(&t);
+
+            if let Some(start) = path.iter().position(|p| *p == parent) {
+                // Only the type that starts the cycle reports it; the others
+                // reach it through their parents.
+                if start == 0 {
+                    path.push(parent);
+                    in_reported_cycle.extend(path.iter().cloned());
+                    errors.push(SemanticError::new(
+                        format!("{} cycle: {}", kind, path.join(" -> ")),
+                        span.clone(),
+                    ));
+                }
+                break;
+            }
+
+            path.push(parent);
+            current = HulkType::get_parent(&t);
         }
     }
 
-    for p in &context.get_protocols() {
-        if black.contains(&HulkType::get_name(p)) {
-            continue;
-        }
-
-        let mut grey: HashSet<String> = HashSet::new();
-        HulkType::detect_father_cycle(p, &mut black, &mut grey);
-
-        if grey.len() > 0 {
-            cycles.push(grey.iter().cloned().collect());
-        }
-    }
-
-    cycles
+    errors
 }
 
 /// Gives each type in `names` the constructor arguments of its parent. Parents

@@ -91,6 +91,10 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Inheritance cycles are reported at the declaration of their first type,
+  once and in a stable order, with the path that closes them
+  (`Inheritance cycle: A -> B -> A`). Before, they had no position and could
+  include types that only inherit from the cycle.
 - The properties and methods of a type were stored in reverse order, so
   property initializers ran from last to first.
 - Protocols and function values did not conform to `Object`.

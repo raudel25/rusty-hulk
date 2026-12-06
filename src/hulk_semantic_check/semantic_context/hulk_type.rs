@@ -3,7 +3,6 @@ use crate::hulk_semantic_check::semantic_context::var_collector_context::{
     InferenceState, VarCollectorContext, VarCollectorContextRef,
 };
 use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::OBJECT_TYPE;
-use std::collections::HashSet;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 pub type HulkTypeRef = Rc<RefCell<HulkType>>;
@@ -318,39 +317,6 @@ impl HulkType {
             (Some(protocol), None) => Some(protocol),
             _ => None,
         }
-    }
-
-    pub fn detect_father_cycle(
-        type_ref: &HulkTypeRef,
-        black: &mut HashSet<String>,
-        grey: &mut HashSet<String>,
-    ) -> bool {
-        let type_borrowed = type_ref.borrow();
-        let name = type_borrowed.name.clone();
-        if grey.contains(&type_borrowed.name) {
-            return true;
-        }
-
-        if black.contains(&type_borrowed.name) {
-            return false;
-        }
-
-        grey.insert(name.clone());
-
-        let ok = if let Some(parent) = &type_borrowed.parent {
-            let parent_clone = parent.clone();
-            drop(type_borrowed);
-            HulkType::detect_father_cycle(&parent_clone, black, grey)
-        } else {
-            false
-        };
-
-        if !ok {
-            grey.remove(&name);
-        }
-        black.insert(name);
-
-        ok
     }
 
     pub fn can_collect_protocol_in_type(t: &HulkTypeRef, p: &HulkTypeRef) -> bool {

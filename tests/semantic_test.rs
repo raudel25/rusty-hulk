@@ -1432,3 +1432,40 @@ fn every_value_conforms_to_object() {
 
     assert!(semantic_errors(code).is_empty());
 }
+
+#[test]
+fn inheritance_cycles() {
+    assert_eq!(
+        semantic_errors(
+            "
+            type D inherits A { }
+            type A inherits B { }
+            type B inherits A { }
+            type C inherits C { }
+            protocol P extends Q { f(): Number; }
+            protocol Q extends P { g(): Number; }
+            1;
+            "
+        ),
+        vec![
+            "Inheritance cycle: A -> B -> A".to_string(),
+            "Inheritance cycle: C -> C".to_string(),
+            "Protocol extension cycle: P -> Q -> P".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn deep_inheritance_is_not_a_cycle() {
+    let code = "
+        type C inherits B { }
+        type B inherits A { }
+        type A { }
+        protocol R extends Q { h(): Number; }
+        protocol Q extends P { g(): Number; }
+        protocol P { f(): Number; }
+        1;
+    ";
+
+    assert!(semantic_errors(code).is_empty());
+}
