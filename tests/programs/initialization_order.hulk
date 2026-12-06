@@ -1,0 +1,11 @@
+// Parents are initialized first, and properties in declaration order.
+type A {
+    a = print("A.a");
+    b = print("A.b");
+}
+type B inherits A {
+    c = print("B.c");
+    d = print("B.d");
+}
+
+new B();

@@ -458,3 +458,30 @@ fn unclosed_brackets() {
     single_parse_error("{ 1;\n  [1, 2;\n};", 2, "Expected ']' to close the vector");
     single_parse_error("{ 1;\n  (1 + 2;\n};", 2, "Expected ')'");
 }
+
+#[test]
+fn type_members_keep_declaration_order() {
+    let program =
+        hulk_parser::parse_input("type A { a = 1; f() => 1; b = 2; g() => 2; c = 3; } 1;").unwrap();
+
+    let Node::Type {
+        properties,
+        functions,
+        ..
+    } = &program[0]
+    else {
+        panic!("expected a type");
+    };
+
+    let properties: Vec<String> = properties.iter().map(|(p, _)| p.name()).collect();
+    let functions: Vec<String> = functions
+        .iter()
+        .map(|f| match f {
+            Node::Function { d, .. } => d.name(),
+            _ => panic!("expected a method"),
+        })
+        .collect();
+
+    assert_eq!(properties, vec!["a", "b", "c"]);
+    assert_eq!(functions, vec!["f", "g"]);
+}

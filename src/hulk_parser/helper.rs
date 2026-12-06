@@ -91,7 +91,8 @@ pub fn make_node_type_func(
     value: (Vec<(DecVar, Expr)>, Vec<Node>),
 ) -> (Vec<(DecVar, Expr)>, Vec<Node>) {
     let (props, mut funcs) = value;
-    funcs.push(func);
+    // The rule is right recursive: the rest of the list is already built.
+    funcs.insert(0, func);
     (props, funcs)
 }
 
@@ -100,7 +101,7 @@ pub fn make_node_type_prop(
     value: (Vec<(DecVar, Expr)>, Vec<Node>),
 ) -> (Vec<(DecVar, Expr)>, Vec<Node>) {
     let (mut props, funcs) = value;
-    props.push(prop);
+    props.insert(0, prop);
     (props, funcs)
 }
 
