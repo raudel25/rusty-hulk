@@ -1,7 +1,7 @@
 use crate::hulk_ast::{
     BinaryOp, DecFunc, DecProtocol, DecType, DecVar, Expr, ImpType, Node, Span, UnaryOp,
 };
-use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
+use crate::hulk_semantic_check::semantic_context::hulk_function::{HulkFunction, HulkFunctionRef};
 use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
     BOOLEAN_TYPE, CURRENT_FUNCTION, GET_INDEX_FUNCTION, INDEXABLE_PROTOCOL, INVOKE_FUNCTION,
     NUMBER_TYPE, OBJECT_TYPE, STRING_TYPE,
@@ -12,7 +12,7 @@ use crate::hulk_semantic_check::semantic_context::var_collector_context::{
     InferenceState, VarCollectorContext, VarCollectorContextRef,
 };
 use crate::hulk_semantic_check::semantic_visitor::create_helper::{
-    create_function_value, create_iterable, create_vector,
+    create_function_value, create_invoke, create_iterable, create_vector,
 };
 use crate::hulk_semantic_check::semantic_visitor::inference_helper::{
     inference_binary_op, inference_binary_op_inner, inference_dec_var_expr, inference_expr,
@@ -94,6 +94,36 @@ impl<'a> TypeInference<'a> {
         }
     }
 
+    /// Updates the protocol of a function value with the signature inferred so
+    /// far, so it can be passed where a function type is expected.
+    fn refresh_function_value(&mut self, name: &str, f: &HulkFunctionRef) {
+        let context = match &self.current_type {
+            Some(current_type) => HulkType::get_property_context(current_type),
+            None => self.type_context.main_context.clone(),
+        };
+
+        let value = VarCollectorContext::get_variable(&context, name).and_then(|s| s.get_type());
+        let Some(value) = value else { return };
+
+        let var_context = HulkFunction::get_var_context(f);
+        let args: Option<Vec<HulkTypeRef>> = HulkFunction::get_args(f)
+            .into_iter()
+            .map(|(arg, type_arg)| {
+                type_arg.or_else(|| {
+                    VarCollectorContext::get_variable(&var_context, arg.as_str())
+                        .and_then(|s| s.get_type())
+                })
+            })
+            .collect();
+
+        HulkType::clear_protocols(&value);
+
+        if let (Some(args), Some(return_type)) = (args, HulkFunction::get_return_type(f)) {
+            let invoke = create_invoke(self.type_context, args, return_type);
+            HulkType::set_protocol(&value, invoke);
+        }
+    }
+
     fn minimum_subtype_or_object(&self, a: &HulkTypeRef, b: &HulkTypeRef) -> HulkTypeRef {
         HulkType::minimum_subtype(a, b)
             .unwrap_or_else(|| self.type_context.get_hulk_type(OBJECT_TYPE).unwrap())
@@ -114,11 +144,22 @@ impl NodeVisitor<()> for TypeInference<'_> {
         if !self.recollect {
             let context = HulkFunction::get_var_context(&f);
             VarCollectorContext::add_child(&self.current_context, context.clone());
-            
+
             let aux = self.current_context.clone();
             self.current_context = context;
-            self.visit_expr(body);
+            let body_type = self.visit_expr(body);
             self.current_context = aux;
+
+            if let (DecFunc::NoType { .. }, Some(body_type)) = (d, body_type) {
+                let return_type = match HulkFunction::get_return_type(&f) {
+                    Some(current) => self.minimum_subtype_or_object(&current, &body_type),
+                    None => body_type,
+                };
+
+                HulkFunction::set_return_type(&f, return_type);
+            }
+
+            self.refresh_function_value(d.name().as_str(), &f);
 
             return;
         }
@@ -255,20 +296,16 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         }
 
         let mut element_type: Option<HulkTypeRef> = None;
-        let mut unknown = false;
 
+        // Unknown elements are ignored while the known ones give a type.
         for element in elements {
             match (self.visit_expr(element), &element_type) {
                 (Some(value), None) => element_type = Some(value),
                 (Some(value), Some(current)) => {
                     element_type = Some(self.minimum_subtype_or_object(current, &value))
                 }
-                (None, _) => unknown = true,
+                (None, _) => {}
             }
-        }
-
-        if unknown {
-            return None;
         }
 
         element_type.map(|element_type| create_vector(self.type_context, element_type))
@@ -422,13 +459,15 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
             InferenceState::Equal(self.type_context.get_hulk_type(BOOLEAN_TYPE).unwrap()),
         );
 
-        if let Some(then_type) = then_type {
-            if let Some(els_type) = els_type {
-                return Some(self.minimum_subtype_or_object(&then_type, &els_type));
+        // While a branch is unknown (e.g. a recursive call not inferred yet), use
+        // the other one.
+        match (then_type, els_type) {
+            (Some(then_type), Some(els_type)) => {
+                Some(self.minimum_subtype_or_object(&then_type, &els_type))
             }
+            (Some(known), None) | (None, Some(known)) => Some(known),
+            (None, None) => None,
         }
-
-        None
     }
 
     fn visit_for(

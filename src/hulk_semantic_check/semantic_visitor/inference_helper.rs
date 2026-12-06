@@ -1,7 +1,7 @@
 use crate::hulk_ast::{BinaryOp, DecVar, Expr, UnaryOp};
 use crate::hulk_semantic_check::semantic_context::hulk_function::{HulkFunction, HulkFunctionRef};
 use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
-    BOOLEAN_TYPE, COMPARABLE_PROTOCOL, NUMBER_TYPE, STRING_TYPE,
+    BOOLEAN_TYPE, NUMBER_TYPE, STRING_TYPE,
 };
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
@@ -51,7 +51,7 @@ pub fn inference_binary_op_inner(
         }
         BinaryOp::Equal | BinaryOp::NotEqual => InferenceState::None,
         BinaryOp::Greater | BinaryOp::GreaterEqual | BinaryOp::Less | BinaryOp::LessEqual => {
-            InferenceState::Child(type_context.get_hulk_type(COMPARABLE_PROTOCOL).unwrap())
+            InferenceState::Equal(type_context.get_hulk_type(NUMBER_TYPE).unwrap())
         }
         BinaryOp::SpaceConcat | BinaryOp::Concat => InferenceState::None,
     }

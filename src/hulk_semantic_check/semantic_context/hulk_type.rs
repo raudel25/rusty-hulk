@@ -204,6 +204,10 @@ impl HulkType {
             .insert(HulkType::get_name(&protocol), protocol);
     }
 
+    pub fn clear_protocols(type_ref: &HulkTypeRef) {
+        type_ref.borrow_mut().protocols.clear();
+    }
+
     pub fn is_subtype_of(type_ref: &HulkTypeRef, other: &HulkTypeRef) -> bool {
         if Rc::ptr_eq(type_ref, other) {
             return true;

@@ -255,3 +255,40 @@ fn self_has_the_type_of_the_method_owner() {
 
     assert_eq!(main_type(code), Some("A".to_string()));
 }
+
+#[test]
+fn return_type_is_inferred() {
+    assert_eq!(
+        main_type("function f(x: Number) => x + 1; f(2);"),
+        Some("Number".to_string())
+    );
+    assert_eq!(
+        main_type("function g() => 1; let y = g() in y;"),
+        Some("Number".to_string())
+    );
+}
+
+#[test]
+fn method_return_type_is_inferred() {
+    let code = "type A { x = 1; get() => self.x; } new A().get();";
+
+    assert_eq!(main_type(code), Some("Number".to_string()));
+}
+
+#[test]
+fn recursive_return_type_is_inferred() {
+    let code = "function fib(n) => if (n <= 1) n else fib(n - 1) + fib(n - 2); fib(5);";
+
+    assert_eq!(main_type(code), Some("Number".to_string()));
+}
+
+#[test]
+fn inferred_functions_implement_their_signature() {
+    let code = "
+    function f(x: Number) => x;
+    function g(y: Number) => y + 1;
+    if (true) f else g;
+    ";
+
+    assert_eq!(main_type(code), Some("(Number)->Number".to_string()));
+}

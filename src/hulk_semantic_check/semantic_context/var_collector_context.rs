@@ -166,6 +166,23 @@ impl InferenceState {
             (InferenceState::None, new_state) => *self = new_state,
             (_, InferenceState::None) => {}
             (InferenceState::Equal(_), _) => {}
+            (InferenceState::Parent(state), InferenceState::Equal(new_state)) => {
+                if HulkType::is_subtype_of(&state, &new_state) {
+                    *self = InferenceState::Equal(new_state);
+                }
+            }
+            (InferenceState::Child(state), InferenceState::Equal(new_state)) => {
+                if HulkType::is_subtype_of(&new_state, &state) {
+                    *self = InferenceState::Equal(new_state);
+                }
+            }
+            (InferenceState::Between(state_p, state_c), InferenceState::Equal(new_state)) => {
+                if HulkType::is_subtype_of(&new_state, &state_p)
+                    && HulkType::is_subtype_of(&state_c, &new_state)
+                {
+                    *self = InferenceState::Equal(new_state);
+                }
+            }
             (InferenceState::Parent(state), InferenceState::Parent(new_state)) => {
                 if HulkType::is_subtype_of(&state, &new_state) {
                     *self = InferenceState::Parent(new_state);
