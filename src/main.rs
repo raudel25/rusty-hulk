@@ -1,5 +1,6 @@
 use rusty_hulk::hulk_cli::{
-    hulk_cil, hulk_compile, hulk_help, hulk_help_command, hulk_run, BACKENDS, MAIN_HELP,
+    hulk_cil, hulk_compile, hulk_help, hulk_help_command, hulk_mips, hulk_run, BACKENDS,
+    MAIN_HELP,
 };
 use std::{env, process};
 
@@ -77,6 +78,19 @@ fn main() {
             }
 
             match hulk_cil(&args[2]) {
+                true => process::exit(0),
+                false => process::exit(1),
+            }
+        }
+
+        "mips" => {
+            if args.len() < 3 {
+                eprintln!("Error: Path is missing");
+                eprintln!("Usage: {} mips <file.hulk>", args[0]);
+                process::exit(1);
+            }
+
+            match hulk_mips(&args[2]) {
                 true => process::exit(0),
                 false => process::exit(1),
             }

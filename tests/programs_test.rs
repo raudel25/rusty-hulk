@@ -13,12 +13,23 @@ use rusty_hulk::hulk_backend::Backend;
 use rusty_hulk::hulk_cil::CilBackend;
 use rusty_hulk::hulk_cli::display_error;
 use rusty_hulk::hulk_interpreter::Interpreter;
+use rusty_hulk::hulk_mips::{spim_available, MipsBackend};
 use rusty_hulk::{hulk_parser, hulk_semantic_check};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// The interpreter, the reference, goes first. MIPS needs the `spim`
+/// simulator (`brew install spim`) and is skipped without it.
 fn backends() -> Vec<(&'static str, Box<dyn Backend>)> {
-    vec![("interpreter", Box::new(Interpreter)), ("cil", Box::new(CilBackend))]
+    let mut backends: Vec<(&'static str, Box<dyn Backend>)> =
+        vec![("interpreter", Box::new(Interpreter)), ("cil", Box::new(CilBackend))];
+
+    if spim_available() {
+        backends.push(("mips", Box::new(MipsBackend)));
+    } else {
+        eprintln!("spim is not installed: skipping the MIPS backend");
+    }
+    backends
 }
 
 struct Outcome {

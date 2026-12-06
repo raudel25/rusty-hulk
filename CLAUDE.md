@@ -15,6 +15,8 @@ cargo run -- compile file.hulk   # parse and type check a program
 cargo run -- run file.hulk       # compile to CIL and run in the VM
 cargo run -- run --backend interpreter file.hulk   # run with the interpreter
 cargo run -- cil file.hulk       # print the CIL of a program
+cargo run -- mips file.hulk      # print the MIPS assembly of a program
+cargo run -- run --backend mips file.hulk          # run it with SPIM
 ```
 
 Regenerating the parser takes about 35 seconds (the generated `grammar.rs` is
@@ -37,6 +39,8 @@ src/
     semantic_visitor/           the visitors (see below)
   hulk_backend/                 Backend trait: executes checked programs
   hulk_cil/                     CIL: ir, lower (CheckedProgram -> CIL), printer, vm
+  hulk_mips/                    CIL -> MIPS32 (codegen.rs) and its runtime (runtime.s)
+  hulk_backend/math.rs          sin, cos, exp, log, ^, % and number digits, mirrored by runtime.s
   hulk_interpreter/             tree-walking interpreter, reference of the tests
   hulk_cli.rs                   CLI commands (compile, run); backend() picks the Backend
 tests/
@@ -80,6 +84,13 @@ Inference rules worth knowing before changing `type_inference.rs`:
   `property_context`, methods in the type's functions.
 - `self` and `base` are not keywords; `is_method_self` tells the real `self`
   from a variable that hides it.
+
+## MIPS
+
+The MIPS backend needs SPIM: `brew install spim`. Without it, the program
+suite skips MIPS. `src/hulk_backend/math.rs` and the math of
+`src/hulk_mips/runtime.s` must do the same operations in the same order, so
+every backend prints the same digits; change them together.
 
 ## Conventions
 

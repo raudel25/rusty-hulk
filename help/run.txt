@@ -15,6 +15,7 @@ OPTIONS:
     --backend <name>    How to execute the program:
                           cil          compile to CIL and run it (default)
                           interpreter  walk the AST with the interpreter
+                          mips         compile to MIPS and run it with spim
 
 EXAMPLES:
     hulk run program.hulk

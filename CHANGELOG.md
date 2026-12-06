@@ -28,6 +28,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- MIPS backend: `hulk mips` prints MIPS32 assembly for SPIM, with a runtime
+  written by hand, and `hulk run --backend mips` runs it. The program suite
+  runs with it when `spim` is installed.
 - Compilation to CIL, a three-address code after the BANNER IR of the HULK
   book, with 64-bit NaN-boxed values, and a virtual machine that runs it.
   `hulk run` uses it, and `hulk cil` prints the CIL of a program.

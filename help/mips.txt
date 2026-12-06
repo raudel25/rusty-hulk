@@ -1,0 +1,21 @@
+HULK MIPS Command
+
+USAGE:
+    hulk mips <file>
+
+DESCRIPTION:
+    Checks a HULK source file and prints its MIPS32 assembly, with its
+    runtime, ready for the SPIM simulator:
+
+        hulk mips program.hulk > program.s
+        spim -quiet -lstack 400000000 -file program.s
+
+    `hulk run --backend mips` does both steps. SPIM is installed with
+    `brew install spim`.
+
+ARGUMENTS:
+    <file>    Path to the .hulk source file
+
+EXIT CODES:
+    0    The assembly was printed
+    1    The program has errors

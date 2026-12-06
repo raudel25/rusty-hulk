@@ -7,9 +7,9 @@ file. Where the specification is silent or ambiguous, the choice made here is
 marked as a **decision**.
 
 Status: the front end (parser and semantic analysis) covers the core language.
-`hulk run` compiles programs to CIL and runs them in a virtual machine (see
-[Execution](#execution) and [CIL](#cil)); there is no native code generator
-yet.
+`hulk run` compiles programs to CIL and runs them in a virtual machine, and
+`hulk run --backend mips` compiles them to MIPS32 assembly for SPIM (see
+[Execution](#execution), [CIL](#cil) and [MIPS](#mips)).
 
 ## Programs
 
@@ -392,6 +392,40 @@ identifiers cannot contain, so they never clash with the program's names:
 identity, and `NULL`. `VCALL` dispatches on the dynamic type of its first
 parameter, by method name.
 
+## MIPS
+
+`hulk mips file.hulk` prints the MIPS32 assembly of a program, for the SPIM
+simulator (`brew install spim`); `hulk run --backend mips` runs it. It is
+generated from the [CIL](#cil), and `src/hulk_mips/runtime.s` is its runtime,
+written by hand.
+
+**Values.** The 64-bit words of the CIL take 8 bytes, little-endian: the
+low half at `+0` and the high half, with the NaN-boxing tag, at `+4`. Numbers
+use the FPU in double precision.
+
+**Memory.** Objects are `[type descriptor | padding | attributes]`; an
+attribute is at the position it has in the layout of its owner, the same in
+every descendant, so `GETATTR` and `SETATTR` use fixed offsets. Strings are
+`[descriptor | length | bytes]` and vectors `[descriptor | length | capacity |
+cursor | items]`. Memory comes from `sbrk` and is never freed.
+
+**Types.** Every type has a descriptor with its name, its kind (object,
+function, string or vector), its attribute count, the ids of the types it
+conforms to and a vtable indexed by a global method id. `VCALL` finds the
+method in the vtable of the dynamic type of the receiver.
+
+**Calls.** Arguments are pushed, 8 bytes each, and argument `i` of `n` is at
+`8 + 8 (n - 1 - i)($fp)`. Locals have fixed positions below `$fp`. The
+result is returned in `$v0` (low) and `$v1` (high).
+
+**Names.** CIL labels are made valid for SPIM with an injective mangling:
+`_` becomes `__`, `.` `_d`, `$` `_S`, and so on, with an `h_` prefix
+(`Dog.speak` is `h_Dog_dspeak`). The runtime uses the `rt_` prefix.
+
+**Errors.** Before an instruction that can fail, the code stores its span;
+the runtime prints `@@HULK_ERROR@@ <start> <end> <message>` and the backend
+turns it into the usual runtime error.
+
 ## Execution
 
 `hulk run` checks a program and then executes it with the backend chosen in
@@ -400,9 +434,11 @@ parameter, by method name.
 
 - `CilBackend` (`src/hulk_cil`), used by `hulk run`, compiles the program to
   [CIL](#cil) and runs it in a virtual machine.
+- `MipsBackend` (`src/hulk_mips`) compiles the CIL to [MIPS](#mips) assembly
+  and runs it with SPIM.
 - `Interpreter` (`src/hulk_interpreter`) walks the AST. It is the reference
   of the tests: every program in `tests/programs` must behave the same with
-  both backends.
+  every backend.
 
 Runtime behavior:
 
