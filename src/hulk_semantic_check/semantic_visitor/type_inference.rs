@@ -31,6 +31,7 @@ pub struct TypeInference<'a> {
 
 pub const SYSTEM_TYPE: &str = "system";
 pub const NEW_FUNCTION: &str = "new";
+pub const SELF_VARIABLE: &str = "self";
 
 impl<'a> TypeInference<'a> {
     pub fn new(context: &'a mut TypeCollectorContext) -> Self {
@@ -131,6 +132,14 @@ impl NodeVisitor<()> for TypeInference<'_> {
                     Some(type_v) => InferenceState::Equal(type_v),
                     None => InferenceState::None,
                 },
+            );
+        }
+
+        if let Some(current_type) = &self.current_type {
+            VarCollectorContext::set_variable_with_state(
+                &context,
+                SELF_VARIABLE,
+                InferenceState::Equal(current_type.clone()),
             );
         }
 
@@ -312,6 +321,29 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         args: &Vec<Expr>,
         _: &Span,
     ) -> Option<HulkTypeRef> {
+        // obj.m(args) calls the method m of the type of obj.
+        if let Expr::Property { expr: obj, name, .. } = invoke {
+            let obj_type = self.visit_expr(obj);
+            let args_type: Vec<Option<HulkTypeRef>> =
+                args.iter().map(|arg| self.visit_expr(arg)).collect();
+
+            let method = obj_type.and_then(|t| HulkType::get_function(&t, name.as_str()));
+
+            if let Some(f) = method {
+                inference_function_call(
+                    self.type_context,
+                    &self.current_context,
+                    &f,
+                    args,
+                    &args_type,
+                );
+
+                return HulkFunction::get_return_type(&f);
+            }
+
+            return None;
+        }
+
         let invoke = self.visit_expr(invoke);
         let args_type: Vec<Option<HulkTypeRef>> =
             args.iter().map(|arg| self.visit_expr(arg)).collect();

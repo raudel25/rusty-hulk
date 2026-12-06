@@ -227,3 +227,31 @@ fn predefined_names_can_be_shadowed() {
         Some("String".to_string())
     );
 }
+
+#[test]
+fn method_call() {
+    let code = "type A { x = 1; get(): Number => self.x; } new A().get();";
+
+    assert_eq!(main_type(code), Some("Number".to_string()));
+}
+
+#[test]
+fn method_call_on_variable() {
+    let code = "type A { x = 1; get(): Number => self.x; } let a = new A() in a.get();";
+
+    assert_eq!(main_type(code), Some("Number".to_string()));
+}
+
+#[test]
+fn inherited_method_call() {
+    let code = "type A { get(): Number => 1; } type B inherits A { } new B().get();";
+
+    assert_eq!(main_type(code), Some("Number".to_string()));
+}
+
+#[test]
+fn self_has_the_type_of_the_method_owner() {
+    let code = "type A { me(): A => self; } new A().me();";
+
+    assert_eq!(main_type(code), Some("A".to_string()));
+}

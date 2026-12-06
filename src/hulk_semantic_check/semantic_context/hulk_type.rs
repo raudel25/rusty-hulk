@@ -1,6 +1,6 @@
 use crate::hulk_semantic_check::semantic_context::hulk_function::{HulkFunction, HulkFunctionRef};
 use crate::hulk_semantic_check::semantic_context::var_collector_context::{
-    VarCollectorContext, VarCollectorContextRef,
+    InferenceState, VarCollectorContext, VarCollectorContextRef,
 };
 use std::collections::HashSet;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
@@ -15,7 +15,6 @@ pub struct HulkType {
     new_function: Option<HulkFunctionRef>,
     protocols: HashMap<String, HulkTypeRef>,
     functions: HashMap<String, HulkFunctionRef>,
-    properties: HashMap<String, HulkTypeRef>,
     property_context: VarCollectorContextRef,
 }
 
@@ -36,7 +35,6 @@ impl HulkType {
             new_function: None,
             protocols: HashMap::new(),
             functions: HashMap::new(),
-            properties: HashMap::new(),
             property_context: VarCollectorContext::new(),
         }))
     }
@@ -49,7 +47,6 @@ impl HulkType {
             new_function: None,
             protocols: HashMap::new(),
             functions: HashMap::new(),
-            properties: HashMap::new(),
             property_context: VarCollectorContext::new(),
         }))
     }
@@ -82,48 +79,31 @@ impl HulkType {
         type_ref.borrow().is_protocol
     }
 
+    /// Type of a property (or method value) declared in the type or one of its
+    /// ancestors.
     pub fn get_property(type_ref: &HulkTypeRef, name: &str) -> Option<HulkTypeRef> {
-        let type_borrowed = type_ref.borrow();
+        let property_context = Self::get_property_context(type_ref);
 
-        if let Some(prop) = type_borrowed.properties.get(name) {
-            return Some(prop.clone());
+        if let Some(state) = VarCollectorContext::get_variable(&property_context, name) {
+            return state.get_type();
         }
 
-        if let Some(parent) = &type_borrowed.parent {
-            let parent_clone = parent.clone();
-            drop(type_borrowed);
-            return Self::get_property(&parent_clone, name);
+        Self::get_parent(type_ref).and_then(|parent| Self::get_property(&parent, name))
+    }
+
+    /// Refines the state of a property in the type that declares it. Returns
+    /// false if no ancestor declares it.
+    pub fn update_property(type_ref: &HulkTypeRef, name: &str, state: InferenceState) -> bool {
+        let property_context = Self::get_property_context(type_ref);
+
+        if VarCollectorContext::update_variable(&property_context, name, state.clone()) {
+            return true;
         }
 
-        None
-    }
-
-    pub fn has_property(type_ref: &HulkTypeRef, name: &str) -> bool {
-        HulkType::get_property(type_ref, name).is_some()
-    }
-
-    pub fn get_properties(type_ref: &HulkTypeRef) -> Vec<HulkTypeRef> {
-        let type_borrowed = type_ref.borrow();
-
-        let mut properties = Vec::new();
-
-        if let Some(parent) = &type_borrowed.parent {
-            let parent_clone = parent.clone();
-            drop(type_borrowed);
-
-            properties.extend(Self::get_properties(&parent_clone));
-        } else {
-            drop(type_borrowed);
+        match Self::get_parent(type_ref) {
+            Some(parent) => Self::update_property(&parent, name, state),
+            None => false,
         }
-
-        let type_borrowed = type_ref.borrow();
-        properties.extend(type_borrowed.properties.values().cloned());
-
-        properties
-    }
-
-    pub fn set_property(type_ref: &HulkTypeRef, name: String, property: HulkTypeRef) {
-        type_ref.borrow_mut().properties.insert(name, property);
     }
 
     pub fn get_function(type_ref: &HulkTypeRef, name: &str) -> Option<HulkFunctionRef> {

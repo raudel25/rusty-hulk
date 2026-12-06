@@ -194,7 +194,9 @@ fn collect_protols_in_type(context: &mut TypeCollectorContext) {
 mod tests {
     use super::*;
     use crate::hulk_parser::parse_input;
-    use crate::hulk_semantic_check::semantic_context::var_collector_context::VarCollectorContext;
+    use crate::hulk_semantic_check::semantic_context::var_collector_context::{
+        VarCollectorContext, VarCollectorContextRef,
+    };
 
     fn context_for(code: &str) -> TypeCollectorContext {
         let program = parse_input(code).expect("parser errors");
@@ -246,6 +248,36 @@ mod tests {
         let context = context_for("undefinedVar + 1;");
 
         assert!(VarCollectorContext::get_variable(&context.main_context, "undefinedVar").is_none());
+    }
+
+    fn state_type(context: &VarCollectorContextRef, name: &str) -> Option<String> {
+        VarCollectorContext::get_variable(context, name)
+            .unwrap()
+            .get_type()
+            .map(|t| HulkType::get_name(&t))
+    }
+
+    #[test]
+    fn property_is_inferred_from_self_usage() {
+        let context = context_for("type A(v) { x = v; inc(): Number => self.x + 1; } 1;");
+        let a = context.get_type("A").unwrap();
+
+        assert_eq!(
+            state_type(&HulkType::get_property_context(&a), "x"),
+            Some("Number".to_string())
+        );
+    }
+
+    #[test]
+    fn method_arguments_are_inferred_from_calls() {
+        let context = context_for("type A { f(y) => y; } new A().f(1);");
+        let a = context.get_type("A").unwrap();
+        let f = HulkType::get_function(&a, "f").unwrap();
+
+        assert_eq!(
+            state_type(&HulkFunction::get_var_context(&f), "y"),
+            Some("Number".to_string())
+        );
     }
 
     #[test]

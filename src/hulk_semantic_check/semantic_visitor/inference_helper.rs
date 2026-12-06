@@ -3,7 +3,7 @@ use crate::hulk_semantic_check::semantic_context::hulk_function::{HulkFunction, 
 use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
     BOOLEAN_TYPE, COMPARABLE_PROTOCOL, NUMBER_TYPE, STRING_TYPE,
 };
-use crate::hulk_semantic_check::semantic_context::hulk_type::HulkTypeRef;
+use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
 use crate::hulk_semantic_check::semantic_context::var_collector_context::{
     InferenceState, VarCollectorContext, VarCollectorContextRef,
@@ -83,6 +83,16 @@ pub fn inference_expr(
     match expr {
         Expr::Variable(name, _) => {
             VarCollectorContext::update_variable(context, name, inference_state);
+        }
+        Expr::Property { expr: inner, name, .. } => {
+            if let Expr::Variable(var, _) = inner.as_ref() {
+                let inner_type =
+                    VarCollectorContext::get_variable(context, var).and_then(|s| s.get_type());
+
+                if let Some(inner_type) = inner_type {
+                    HulkType::update_property(&inner_type, name, inference_state);
+                }
+            }
         }
         Expr::Index { expr_arr, .. } => {
             let inner_type = inference_state.get_type();
