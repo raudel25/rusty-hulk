@@ -1,4 +1,4 @@
-use crate::hulk_ast::{DecFunc, DecVar};
+use crate::hulk_ast::{DecFunc, DecType, DecVar};
 use crate::hulk_semantic_check::semantic_context::hulk_function::HulkFunction;
 use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::OBJECT_TYPE;
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
@@ -12,6 +12,9 @@ pub struct FunctionCollector<'a> {
     context: &'a mut TypeCollectorContext,
     current_type: Option<HulkTypeRef>,
     pub errors: Vec<SemanticError>,
+    /// Types that declare no arguments and pass none to their parent, so they
+    /// take the constructor arguments of their parent.
+    pub inherits_constructor: Vec<String>,
 }
 
 impl<'a> FunctionCollector<'a> {
@@ -20,6 +23,7 @@ impl<'a> FunctionCollector<'a> {
             context,
             current_type: None,
             errors: vec![],
+            inherits_constructor: vec![],
         }
     }
 
@@ -72,6 +76,10 @@ impl<'a> FunctionCollector<'a> {
             _ => None,
         };
 
+        if !self.check_duplicate_args(d.name().as_str(), &d.args()) {
+            ok = false;
+        }
+
         match d {
             DecFunc::WithType { name, args, .. } | DecFunc::NoType { name, args, .. } => {
                 let mut value = vec![];
@@ -96,6 +104,26 @@ impl<'a> FunctionCollector<'a> {
             }
             _ => {}
         }
+        ok
+    }
+
+    fn check_duplicate_args(&mut self, func_name: &str, args: &Vec<DecVar>) -> bool {
+        let mut ok = true;
+
+        for (i, arg) in args.iter().enumerate() {
+            if args[..i].iter().any(|prev| prev.name() == arg.name()) {
+                self.errors.push(SemanticError::new(
+                    format!(
+                        "Argument {} is already declared in {}",
+                        arg.name(),
+                        func_name
+                    ),
+                    arg.span(),
+                ));
+                ok = false;
+            }
+        }
+
         ok
     }
 
@@ -155,6 +183,21 @@ impl<'a> NodeVisitor<bool> for FunctionCollector<'a> {
 
         self.current_type = self.context.get_type(&name);
         let current_type = self.current_type.clone().unwrap();
+
+        if !self.check_duplicate_args(name.as_str(), d.agrs()) {
+            ok = false;
+        }
+
+        if let DecType::WithInherits {
+            args,
+            inherits_args,
+            ..
+        } = d
+        {
+            if args.is_empty() && inherits_args.is_empty() {
+                self.inherits_constructor.push(name.clone());
+            }
+        }
 
         let mut args = vec![];
         for arg in d.agrs() {

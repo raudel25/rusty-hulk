@@ -70,6 +70,29 @@ impl<'a> TypeInference<'a> {
         }
     }
 
+    fn visit_inherits_args(&mut self, current_type: &HulkTypeRef, inherits_args: &Vec<Expr>) {
+        if inherits_args.is_empty() {
+            return;
+        }
+
+        let args_type: Vec<Option<HulkTypeRef>> = inherits_args
+            .iter()
+            .map(|arg| self.visit_expr(arg))
+            .collect();
+
+        let parent = HulkType::get_parent(current_type).unwrap();
+
+        if let Some(f) = HulkType::get_new_function(&parent) {
+            inference_function_call(
+                self.type_context,
+                &self.current_context,
+                &f,
+                inherits_args,
+                &args_type,
+            );
+        }
+    }
+
     fn minimum_subtype_or_object(&self, a: &HulkTypeRef, b: &HulkTypeRef) -> HulkTypeRef {
         HulkType::minimum_subtype(a, b)
             .unwrap_or_else(|| self.type_context.get_hulk_type(OBJECT_TYPE).unwrap())
@@ -162,6 +185,10 @@ impl NodeVisitor<()> for TypeInference<'_> {
             
             let aux = self.current_context.clone();
             self.current_context = new_context;
+
+            if let DecType::WithInherits { inherits_args, .. } = d {
+                self.visit_inherits_args(&current_type, inherits_args);
+            }
 
             let property_context = HulkType::get_property_context(&current_type);
 

@@ -171,3 +171,17 @@ fn constructor_arguments() {
 
     assert_eq!(main_type(code), Some("Point".to_string()));
 }
+
+#[test]
+fn duplicate_function_arguments() {
+    let errors = semantic_errors("function f(x: Number, x: String) => 1; 1;");
+
+    assert_eq!(errors, vec!["Argument x is already declared in f".to_string()]);
+}
+
+#[test]
+fn duplicate_constructor_arguments() {
+    let errors = semantic_errors("type Point(x: Number, x: Number) { } 1;");
+
+    assert_eq!(errors, vec!["Argument x is already declared in Point".to_string()]);
+}
