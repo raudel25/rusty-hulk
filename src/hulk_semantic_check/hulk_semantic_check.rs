@@ -183,6 +183,8 @@ fn inherit_constructor_args_of(
             Some(current_type.clone()),
         );
 
+        // They are the same arguments, so they share what is inferred of them.
+        HulkFunction::set_var_context(&new_function, HulkFunction::get_var_context(&parent_new));
         HulkType::set_new_function(&current_type, new_function);
     }
 }

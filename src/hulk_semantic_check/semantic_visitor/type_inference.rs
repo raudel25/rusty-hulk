@@ -40,6 +40,8 @@ pub struct TypeInference<'a> {
     current_type: Option<HulkTypeRef>,
     /// Variables of the method being visited, where its `self` is declared.
     method_context: Option<VarCollectorContextRef>,
+    /// Name of the method being visited, which `base` refers to.
+    current_method: Option<String>,
     pass: Pass,
     pub main_type: Option<HulkTypeRef>,
     pub errors: Vec<SemanticError>,
@@ -51,6 +53,7 @@ pub struct TypeInference<'a> {
 pub const SYSTEM_TYPE: &str = "system";
 pub const NEW_FUNCTION: &str = "new";
 pub const SELF_VARIABLE: &str = "self";
+pub const BASE_FUNCTION: &str = "base";
 
 /// Safety bound on the iterations of a component; inference is monotone, so
 /// it should always stabilize before.
@@ -64,6 +67,7 @@ impl<'a> TypeInference<'a> {
             pass: Pass::Collect,
             current_type: None,
             method_context: None,
+            current_method: None,
             main_type: None,
             errors: vec![],
             uninferred: vec![],
@@ -402,6 +406,59 @@ impl<'a> TypeInference<'a> {
         }
     }
 
+    /// `base(args)` inside a method calls the implementation of the same method
+    /// in the closest ancestor that has one. Returns None if the call is not a
+    /// `base` call (outside a method, or hidden by a variable named `base`).
+    fn visit_base_call(
+        &mut self,
+        invoke: &Expr,
+        args: &Vec<Expr>,
+        span: &Span,
+    ) -> Option<Option<HulkTypeRef>> {
+        let Expr::Variable(name, _) = invoke else { return None };
+
+        if name != BASE_FUNCTION
+            || VarCollectorContext::get_variable(&self.current_context, name).is_some()
+        {
+            return None;
+        }
+
+        let (Some(current_type), Some(method)) =
+            (self.current_type.clone(), self.current_method.clone())
+        else {
+            return None;
+        };
+
+        let args_type: Vec<Option<HulkTypeRef>> =
+            args.iter().map(|arg| self.visit_expr(arg)).collect();
+
+        let inherited = HulkType::get_parent(&current_type)
+            .and_then(|parent| HulkType::get_function(&parent, method.as_str()));
+
+        let Some(f) = inherited else {
+            self.report(SemanticError::new(
+                format!(
+                    "Method {} of type {} has no inherited implementation to call with base",
+                    method,
+                    HulkType::get_name(&current_type)
+                ),
+                span.clone(),
+            ));
+            return Some(None);
+        };
+
+        self.check_call(&f, "method", &method, args, &args_type, span);
+        inference_function_call(
+            self.type_context,
+            &self.current_context,
+            &f,
+            args,
+            &args_type,
+        );
+
+        Some(HulkFunction::get_return_type(&f))
+    }
+
     /// Whether the expression is the `self` of the current method, and not a
     /// variable that hides it.
     fn is_method_self(&self, expr: &Expr) -> bool {
@@ -600,14 +657,15 @@ impl NodeVisitor<()> for TypeInference<'_> {
             VarCollectorContext::add_child(&self.current_context, context.clone());
 
             let aux = self.current_context.clone();
-            let aux_method = self.method_context.clone();
+            let aux_method = (self.method_context.clone(), self.current_method.clone());
             if self.current_type.is_some() {
                 self.method_context = Some(context.clone());
+                self.current_method = Some(d.name());
             }
             self.current_context = context;
             let body_type = self.visit_expr(body);
             self.current_context = aux;
-            self.method_context = aux_method;
+            (self.method_context, self.current_method) = aux_method;
 
             if let (DecFunc::WithType { .. }, Some(body_type), Some(declared)) =
                 (d, &body_type, HulkFunction::get_return_type(&f))
@@ -724,7 +782,22 @@ impl NodeVisitor<()> for TypeInference<'_> {
             let property_context = HulkType::get_property_context(&current_type);
 
             for (d, expr) in properties {
+                let previous = VarCollectorContext::get_variable(&property_context, &d.name());
                 let value = self.visit_expr(expr);
+
+                // If the methods already fixed the type of the property, it
+                // refines its initialization expression (the type arguments are
+                // inferred from their use in the initializers).
+                let known = previous.and_then(|state| state.upper_bound());
+                if let (None, Some(known)) = (&value, known) {
+                    inference_expr(
+                        self.type_context,
+                        &self.current_context,
+                        expr,
+                        InferenceState::Child(known),
+                    );
+                    continue;
+                }
 
                 if let Err(error) =
                     inference_dec_var_expr(self.type_context, &property_context, d, value.clone())
@@ -898,6 +971,10 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
             }
 
             return None;
+        }
+
+        if let Some(return_type) = self.visit_base_call(invoke, args, span) {
+            return return_type;
         }
 
         let invoke_expr = invoke;

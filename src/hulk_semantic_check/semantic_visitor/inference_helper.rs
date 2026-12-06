@@ -58,7 +58,11 @@ pub fn inference_binary_op_inner(
         | BinaryOp::LessEqual => {
             InferenceState::Equal(type_context.get_hulk_type(NUMBER_TYPE).unwrap())
         }
-        BinaryOp::SpaceConcat | BinaryOp::Concat => InferenceState::None,
+        // @ also accepts numbers, but an untyped operand is inferred as a
+        // String: "in principle, only String" supports it (spec).
+        BinaryOp::SpaceConcat | BinaryOp::Concat => {
+            InferenceState::Equal(type_context.get_hulk_type(STRING_TYPE).unwrap())
+        }
     }
 }
 

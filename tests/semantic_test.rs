@@ -891,3 +891,93 @@ fn range_is_a_builtin_type() {
     assert_eq!(main_type("new Range(0, 3).current();"), Some("Number".to_string()));
     single_error("type Range { } 1;", "Type with name 'Range' already exists");
 }
+
+#[test]
+fn base_calls_the_parent_implementation() {
+    // Example from the specification, with the arguments annotated.
+    let code = "
+    type Person(firstname: String, lastname: String) {
+        firstname = firstname;
+        lastname = lastname;
+        name() => self.firstname @@ self.lastname;
+    }
+    type Knight inherits Person {
+        name() => \"Sir\" @@ base();
+    }
+    let p = new Knight(\"Phil\", \"Collins\") in p.name();
+    ";
+
+    assert_eq!(main_type(code), Some("String".to_string()));
+}
+
+#[test]
+fn base_with_arguments() {
+    let code = "
+    type A { f(x: Number): Number => x; }
+    type B inherits A { f(x: Number): Number => base(x) + 1; }
+    new B().f(1);
+    ";
+
+    assert_eq!(main_type(code), Some("Number".to_string()));
+    single_error(
+        "type A { f(x: Number): Number => x; } type B inherits A { f(x: Number): Number => base(\"a\"); } 1;",
+        "Argument x of method f must be Number, got String",
+    );
+}
+
+#[test]
+fn base_from_a_grandparent() {
+    let code = "
+    type A { f(): Number => 1; }
+    type B inherits A { }
+    type C inherits B { f(): Number => base() * 2; }
+    new C().f();
+    ";
+
+    assert_eq!(main_type(code), Some("Number".to_string()));
+}
+
+#[test]
+fn base_without_inherited_implementation() {
+    single_error(
+        "type A { f(): Number => base(); } 1;",
+        "Method f of type A has no inherited implementation to call with base",
+    );
+}
+
+#[test]
+fn base_outside_a_method() {
+    single_error("base();", "Function base is not defined");
+}
+
+#[test]
+fn base_example_from_the_specification() {
+    let code = "
+    type Person(firstname, lastname) {
+        firstname = firstname;
+        lastname = lastname;
+
+        name() => self.firstname @@ self.lastname;
+    }
+
+    type Knight inherits Person {
+        name() => \"Sir\" @@ base();
+    }
+
+    let p = new Knight(\"Phil\", \"Collins\") in
+        print(p.name());
+    ";
+
+    assert!(semantic_errors(code).is_empty());
+}
+
+#[test]
+fn concat_operands_are_inferred_as_strings() {
+    let code = "function greet(name) => \"Hello \" @ name; greet(\"you\");";
+
+    assert_eq!(main_type(code), Some("String".to_string()));
+    single_error(
+        "function greet(name) => \"Hello \" @ name; greet(1);",
+        "Argument name of function greet must be String, got Number",
+    );
+}
