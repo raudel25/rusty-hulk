@@ -485,3 +485,57 @@ fn type_members_keep_declaration_order() {
     assert_eq!(properties, vec!["a", "b", "c"]);
     assert_eq!(functions, vec!["f", "g"]);
 }
+
+/// The main expression of a program, written with the operators as
+/// functions: `pow(2, neg(2))`.
+fn shape(code: &str) -> String {
+    fn show(e: &Expr) -> String {
+        match e {
+            Expr::Number(n, _) => n.clone(),
+            Expr::Variable(name, _) => name.clone(),
+            Expr::UnaryOp { op: UnaryOp::Negate, expr, .. } => format!("neg({})", show(expr)),
+            Expr::BinaryOp { lhs, op, rhs, .. } => {
+                let name = match op {
+                    BinaryOp::Add => "add",
+                    BinaryOp::Subtract => "sub",
+                    BinaryOp::Multiply => "mul",
+                    BinaryOp::Divide => "div",
+                    BinaryOp::Power => "pow",
+                    BinaryOp::Modulus => "mod",
+                    _ => "op",
+                };
+                format!("{}({}, {})", name, show(lhs), show(rhs))
+            }
+            Expr::IfElse { .. } => "if".to_string(),
+            other => format!("{:?}", other),
+        }
+    }
+
+    let program = hulk_parser::parse_input(code).expect("parser errors");
+    match program.last() {
+        Some(Node::Expression(e)) => show(e),
+        _ => panic!("no main expression"),
+    }
+}
+
+#[test]
+fn signs_after_operators() {
+    assert_eq!(shape("2 ^ -2;"), "pow(2, neg(2))");
+    assert_eq!(shape("7 % -3;"), "mod(7, neg(3))");
+    assert_eq!(shape("1 - -2;"), "sub(1, neg(2))");
+    assert_eq!(shape("2 * -3;"), "mul(2, neg(3))");
+    assert_eq!(shape("- -4;"), "neg(neg(4))");
+    assert_eq!(shape("2 * +3;"), "mul(2, 3)");
+}
+
+#[test]
+fn signs_bind_looser_than_power() {
+    assert_eq!(shape("-2 ^ 2;"), "neg(pow(2, 2))");
+    assert_eq!(shape("-3 * 2 + 1;"), "add(mul(neg(3), 2), 1)");
+}
+
+#[test]
+fn signs_before_keyword_expressions() {
+    assert_eq!(shape("2 * -if (true) 1 else 2;"), "mul(2, neg(if))");
+    assert_eq!(shape("2 ^ -if (true) 1 else 2;"), "pow(2, neg(if))");
+}

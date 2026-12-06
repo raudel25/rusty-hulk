@@ -426,27 +426,40 @@ pub AritExpr: Expr = {
     <start:@L> <left:AritExpr> "+" ! <end:@R> => new_parser_error::<Expr>(errors, "Expected right expression", start, end),
     <start:@L> <left:AritExpr> "-" <right:AritTerm> <end:@R> => make_binary_op(left, BinaryOp::Subtract, right, start, end),
     <start:@L> <left:AritExpr> "-" ! <end:@R> => new_parser_error::<Expr>(errors, "Expected right expression", start, end),
-    <start:@L> "-" <expr:AritTerm> <end:@R> => make_unary_op(expr, UnaryOp::Negate, start, end),
-    ErrorUnary<"-">,
-    <start:@L> "+" <expr:AritTerm> <end:@R> => expr,
-    ErrorUnary<"+">,
     <start:@L> <expr:AritTerm> <end:@R> => expr
 };
 
 pub AritTerm: Expr = {
-    <start:@L> <left:AritTerm> "*" <right:AritFact> <end:@R> => make_binary_op(left, BinaryOp::Multiply, right, start, end),
-    ErrorBinary<"*", AritTerm, AritFact>,
-    <start:@L> <left:AritTerm> "/" <right:AritFact> <end:@R> => make_binary_op(left, BinaryOp::Divide, right, start, end),
-    ErrorBinary<"/", AritTerm, AritFact>,
+    <start:@L> <left:AritTerm> "*" <right:AritUnary> <end:@R> => make_binary_op(left, BinaryOp::Multiply, right, start, end),
+    ErrorBinary<"*", AritTerm, AritUnary>,
+    <start:@L> <left:AritTerm> "/" <right:AritUnary> <end:@R> => make_binary_op(left, BinaryOp::Divide, right, start, end),
+    ErrorBinary<"/", AritTerm, AritUnary>,
+    <start:@L> <expr:AritUnary> <end:@R> => expr
+};
+
+// Prefix `-` and `+` bind tighter than `*` and looser than `^`, so `-2 ^ 2`
+// is `-(2 ^ 2)`, and they can follow any operator: `2 * -3`, `1 - -2`.
+pub AritUnary: Expr = {
+    <start:@L> "-" <expr:AritUnary> <end:@R> => make_unary_op(expr, UnaryOp::Negate, start, end),
+    ErrorUnary<"-">,
+    <start:@L> "+" <expr:AritUnary> <end:@R> => expr,
+    ErrorUnary<"+">,
     <start:@L> <expr:AritFact> <end:@R> => expr
 };
 
 pub AritFact: Expr = {
-    <start:@L> <left:AritFact> "^" <right:Atom> <end:@R> => make_binary_op(left, BinaryOp::Power, right, start, end),
-    ErrorBinary<"^", AritFact, Atom>,
-    <start:@L> <left:AritFact> "%" <right:Atom> <end:@R> => make_binary_op(left, BinaryOp::Modulus, right, start, end),
-    ErrorBinary<"%", AritFact, Atom>,
+    <start:@L> <left:AritFact> "^" <right:PowerOperand> <end:@R> => make_binary_op(left, BinaryOp::Power, right, start, end),
+    ErrorBinary<"^", AritFact, PowerOperand>,
+    <start:@L> <left:AritFact> "%" <right:PowerOperand> <end:@R> => make_binary_op(left, BinaryOp::Modulus, right, start, end),
+    ErrorBinary<"%", AritFact, PowerOperand>,
     <start:@L> <expr:Atom> <end:@R> => expr
+}
+
+// The right operand of `^` and `%` can have a sign: `2 ^ -2`.
+PowerOperand: Expr = {
+    <start:@L> "-" <expr:PowerOperand> <end:@R> => make_unary_op(expr, UnaryOp::Negate, start, end),
+    <start:@L> "+" <expr:PowerOperand> <end:@R> => expr,
+    Atom,
 }
 
 // Keyword expressions as operands
@@ -506,20 +519,30 @@ CompTail: Expr = {
 AritTail: Expr = {
     <start:@L> <left:AritExpr> "+" <right:OrKeyword<AritTermTail>> <end:@R> => make_binary_op(left, BinaryOp::Add, right, start, end),
     <start:@L> <left:AritExpr> "-" <right:OrKeyword<AritTermTail>> <end:@R> => make_binary_op(left, BinaryOp::Subtract, right, start, end),
-    <start:@L> "-" <expr:OrKeyword<AritTermTail>> <end:@R> => make_unary_op(expr, UnaryOp::Negate, start, end),
-    <start:@L> "+" <expr:OrKeyword<AritTermTail>> <end:@R> => expr,
     AritTermTail,
 };
 
 AritTermTail: Expr = {
-    <start:@L> <left:AritTerm> "*" <right:OrKeyword<AritFactTail>> <end:@R> => make_binary_op(left, BinaryOp::Multiply, right, start, end),
-    <start:@L> <left:AritTerm> "/" <right:OrKeyword<AritFactTail>> <end:@R> => make_binary_op(left, BinaryOp::Divide, right, start, end),
+    <start:@L> <left:AritTerm> "*" <right:OrKeyword<AritUnaryTail>> <end:@R> => make_binary_op(left, BinaryOp::Multiply, right, start, end),
+    <start:@L> <left:AritTerm> "/" <right:OrKeyword<AritUnaryTail>> <end:@R> => make_binary_op(left, BinaryOp::Divide, right, start, end),
+    AritUnaryTail,
+};
+
+AritUnaryTail: Expr = {
+    <start:@L> "-" <expr:OrKeyword<AritUnaryTail>> <end:@R> => make_unary_op(expr, UnaryOp::Negate, start, end),
+    <start:@L> "+" <expr:OrKeyword<AritUnaryTail>> <end:@R> => expr,
     AritFactTail,
 };
 
 AritFactTail: Expr = {
-    <start:@L> <left:AritFact> "^" <right:KeywordExpr> <end:@R> => make_binary_op(left, BinaryOp::Power, right, start, end),
-    <start:@L> <left:AritFact> "%" <right:KeywordExpr> <end:@R> => make_binary_op(left, BinaryOp::Modulus, right, start, end),
+    <start:@L> <left:AritFact> "^" <right:PowerOperandTail> <end:@R> => make_binary_op(left, BinaryOp::Power, right, start, end),
+    <start:@L> <left:AritFact> "%" <right:PowerOperandTail> <end:@R> => make_binary_op(left, BinaryOp::Modulus, right, start, end),
+};
+
+PowerOperandTail: Expr = {
+    <start:@L> "-" <expr:PowerOperandTail> <end:@R> => make_unary_op(expr, UnaryOp::Negate, start, end),
+    <start:@L> "+" <expr:PowerOperandTail> <end:@R> => expr,
+    KeywordExpr,
 };
 
 // Atoms

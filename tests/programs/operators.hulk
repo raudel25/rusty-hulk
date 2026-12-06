@@ -17,4 +17,8 @@ function loud(): Boolean {
     print(true | loud());
     print("a" @ 1 @@ "b");
     print("a\tb\n\"c\"");
+    // Signs can follow any operator, and bind looser than ^.
+    print(2 ^ -2);
+    print(1 - -2);
+    print(-2 ^ 2);
 };

@@ -46,9 +46,13 @@ From lowest to highest precedence:
 | `&` | `Boolean` | `Boolean` |
 | `!` (prefix) | `Boolean` | `Boolean` |
 | `==` `!=` `<` `<=` `>` `>=` | `Number` | `Boolean` |
-| `+` `-`, prefix `-` | `Number` | `Number` |
+| `+` `-` | `Number` | `Number` |
 | `*` `/` | `Number` | `Number` |
+| prefix `-` `+` | `Number` | `Number` |
 | `^` `%` | `Number` | `Number` |
+
+A sign can follow any operator, including another sign: `2 * -3`,
+`1 - -2`, `2 ^ -2`. It binds looser than `^`, so `-2 ^ 2` is `-(2 ^ 2)`, `-4`.
 
 **Decision:** `==` and `!=` only compare numbers. The specification lists them
 as "arithmetic comparison operators" (L365) and does not define equality for

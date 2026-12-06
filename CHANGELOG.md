@@ -113,6 +113,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A sign can follow any operator (`2 ^ -2`, `2 * -3`, `1 - -2`); it was only
+  accepted at the start of a sum. Signs bind looser than `^`: `-2 ^ 2` is `-4`.
 - Inheritance cycles are reported at the declaration of their first type,
   once and in a stable order, with the path that closes them
   (`Inheritance cycle: A -> B -> A`). Before, they had no position and could
