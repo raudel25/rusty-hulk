@@ -75,6 +75,10 @@ impl HulkType {
         type_ref.borrow().name.clone()
     }
 
+    pub fn set_name(type_ref: &HulkTypeRef, name: String) {
+        type_ref.borrow_mut().name = name;
+    }
+
     pub fn is_protocol(type_ref: &HulkTypeRef) -> bool {
         type_ref.borrow().is_protocol
     }

@@ -50,7 +50,8 @@ pub struct TypeInference<'a> {
     uninferred: Vec<SemanticError>,
 }
 
-pub const SYSTEM_TYPE: &str = "system";
+/// Name of a function value whose signature is not known yet.
+pub const FUNCTION_TYPE: &str = "function";
 pub const NEW_FUNCTION: &str = "new";
 pub const SELF_VARIABLE: &str = "self";
 pub const BASE_FUNCTION: &str = "base";
@@ -628,9 +629,11 @@ impl<'a> TypeInference<'a> {
             .collect();
 
         HulkType::clear_protocols(&value);
+        HulkType::set_name(&value, FUNCTION_TYPE.to_string());
 
         if let (Some(args), Some(return_type)) = (args, HulkFunction::get_return_type(f)) {
             let invoke = create_invoke(self.type_context, args, return_type);
+            HulkType::set_name(&value, HulkType::get_name(&invoke));
             HulkType::set_protocol(&value, invoke);
         }
     }

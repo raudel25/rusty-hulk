@@ -70,7 +70,7 @@ fn if_else_unrelated_vectors() {
 fn if_else_lambdas_same_signature() {
     let code = "if (true) (x: Number) => x else (y: Number) => y + 1;";
 
-    assert_eq!(main_type(code), Some("(Number)->Number".to_string()));
+    assert_eq!(main_type(code), Some("(Number) -> Number".to_string()));
 }
 
 #[test]
@@ -293,7 +293,7 @@ fn inferred_functions_implement_their_signature() {
     if (true) f else g;
     ";
 
-    assert_eq!(main_type(code), Some("(Number)->Number".to_string()));
+    assert_eq!(main_type(code), Some("(Number) -> Number".to_string()));
 }
 
 #[test]
@@ -1054,4 +1054,12 @@ fn protocol_extension_breaking_variance() {
         let code = format!("{} {} 1;", PROTOCOL_BASE, extension);
         assert_eq!(semantic_errors(&code), vec![variance_error(name)], "{}", extension);
     }
+}
+
+#[test]
+fn function_values_are_named_after_their_signature() {
+    single_error(
+        "function f(x: Number): Boolean => x > 0; let y: Number = f in y;",
+        "Variable y is declared as Number but its value is (Number) -> Boolean",
+    );
 }

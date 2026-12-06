@@ -5,7 +5,7 @@ use crate::hulk_semantic_check::semantic_context::hulk_pre_defined::{
 };
 use crate::hulk_semantic_check::semantic_context::hulk_type::{HulkType, HulkTypeRef};
 use crate::hulk_semantic_check::semantic_context::type_collector_context::TypeCollectorContext;
-use crate::hulk_semantic_check::semantic_visitor::type_inference::SYSTEM_TYPE;
+use crate::hulk_semantic_check::semantic_visitor::type_inference::FUNCTION_TYPE;
 
 pub fn create_vector(context: &mut TypeCollectorContext, inner_type: HulkTypeRef) -> HulkTypeRef {
     let inner_name = HulkType::get_name(&inner_type);
@@ -67,7 +67,7 @@ pub fn create_invoke(
         .iter()
         .map(|arg| HulkType::get_name(arg))
         .collect::<Vec<String>>();
-    let name = format!("({})->{}", args_name.join(", "), return_name);
+    let name = format!("({}) -> {}", args_name.join(", "), return_name);
 
     let value = context.get_hulk_type(&name);
 
@@ -114,11 +114,13 @@ pub fn create_invoke_from_f(
 }
 
 /// Creates the value of a function: a type whose `invoke` is the function and
-/// that implements the protocol of its signature, when it is fully typed.
+/// that implements the protocol of its signature, when it is fully typed. It is
+/// named after its signature, or `function` while it is unknown.
 pub fn create_function_value(context: &mut TypeCollectorContext, f: &HulkFunctionRef) -> HulkTypeRef {
-    let value = HulkType::new(SYSTEM_TYPE.to_string(), false);
+    let value = HulkType::new(FUNCTION_TYPE.to_string(), false);
 
     if let Some(invoke) = create_invoke_from_f(context, f) {
+        HulkType::set_name(&value, HulkType::get_name(&invoke));
         HulkType::set_protocol(&value, invoke);
     }
 
