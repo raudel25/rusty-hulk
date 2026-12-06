@@ -83,6 +83,29 @@ impl VarCollectorContext {
             .insert(name.to_string(), InferenceState::None);
     }
 
+    /// Refines the state of an already declared variable in the scope where it
+    /// was declared. Returns false if the variable is not declared.
+    pub fn update_variable(
+        context_ref: &VarCollectorContextRef,
+        name: &str,
+        new_state: InferenceState,
+    ) -> bool {
+        let mut current = Some(context_ref.clone());
+
+        while let Some(context) = current {
+            let mut context_borrowed = context.borrow_mut();
+
+            if let Some(state) = context_borrowed.variables.get_mut(name) {
+                state.replace(new_state);
+                return true;
+            }
+
+            current = context_borrowed.parent.clone();
+        }
+
+        false
+    }
+
     pub fn set_variable_with_state(
         context_ref: &VarCollectorContextRef,
         name: &str,

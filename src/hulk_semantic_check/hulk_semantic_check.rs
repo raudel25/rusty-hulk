@@ -225,6 +225,29 @@ mod tests {
             .collect()
     }
 
+    fn arg_type(context: &TypeCollectorContext, function: &str, arg: &str) -> Option<String> {
+        let f = context.get_function(function).unwrap();
+
+        VarCollectorContext::get_variable(&HulkFunction::get_var_context(&f), arg)
+            .unwrap()
+            .get_type()
+            .map(|t| HulkType::get_name(&t))
+    }
+
+    #[test]
+    fn inference_updates_the_declaring_scope() {
+        let context = context_for("function f(x) => let y = 1 in x + 1; 1;");
+
+        assert_eq!(arg_type(&context, "f", "x"), Some("Number".to_string()));
+    }
+
+    #[test]
+    fn inference_does_not_declare_variables() {
+        let context = context_for("undefinedVar + 1;");
+
+        assert!(VarCollectorContext::get_variable(&context.main_context, "undefinedVar").is_none());
+    }
+
     #[test]
     fn constructor_arguments_in_order() {
         let context = context_for("type Point(x: Number, y: String) { } 1;");

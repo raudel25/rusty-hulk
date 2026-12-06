@@ -82,7 +82,7 @@ pub fn inference_expr(
 ) {
     match expr {
         Expr::Variable(name, _) => {
-            VarCollectorContext::set_variable_with_state(context, name, inference_state);
+            VarCollectorContext::update_variable(context, name, inference_state);
         }
         Expr::Index { expr_arr, .. } => {
             let inner_type = inference_state.get_type();
