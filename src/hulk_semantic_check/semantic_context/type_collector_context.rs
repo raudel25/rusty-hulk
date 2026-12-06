@@ -4,6 +4,7 @@ use crate::hulk_semantic_check::semantic_context::var_collector_context::{
     VarCollectorContext, VarCollectorContextRef,
 };
 use std::collections::HashMap;
+use std::rc::Rc;
 
 pub struct TypeCollectorContext {
     types: HashMap<String, HulkTypeRef>,
@@ -96,15 +97,19 @@ impl TypeCollectorContext {
         self.functions.values().cloned().collect()
     }
 
-    /// Registers in every type the protocols it structurally implements.
+    /// Registers in every type, and in every protocol, the protocols it
+    /// structurally conforms to. A protocol conforms to another if every type
+    /// that conforms to it would conform to the other (spec).
     pub fn collect_protocols_in_types(&self) {
-        for t in &self.get_types() {
-            for p in &self.get_protocols() {
-                if HulkType::has_protocol(t, HulkType::get_name(p).as_str()) {
+        let protocols = self.get_protocols();
+
+        for t in self.get_types().iter().chain(&protocols) {
+            for p in &protocols {
+                if Rc::ptr_eq(t, p) || HulkType::has_protocol(t, HulkType::get_name(p).as_str()) {
                     continue;
                 }
                 if HulkType::can_collect_protocol_in_type(t, p) {
-                    HulkType::set_protocol(&t, p.clone())
+                    HulkType::set_protocol(t, p.clone())
                 }
             }
         }

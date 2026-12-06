@@ -1063,3 +1063,70 @@ fn function_values_are_named_after_their_signature() {
         "Variable y is declared as Number but its value is (Number) -> Boolean",
     );
 }
+
+const COUNT_WHEN: &str = "
+    protocol NumberFilter { invoke(x: Number): Boolean; }
+    function count_when(numbers: Number*, filter: NumberFilter): Number {
+        let total = 0 in {
+            for (x in numbers) total := total + if (filter(x)) 1 else 0;
+            total;
+        };
+    }
+";
+
+#[test]
+fn functor_object() {
+    let code = format!(
+        "{} type IsOdd {{ invoke(x: Number): Boolean => x % 2 == 1; }} count_when(range(0, 10), new IsOdd());",
+        COUNT_WHEN
+    );
+
+    assert!(semantic_errors(&code).is_empty());
+}
+
+#[test]
+fn function_as_functor() {
+    let code = format!(
+        "{} function is_odd(x: Number): Boolean => x % 2 == 1; count_when(range(0, 10), is_odd);",
+        COUNT_WHEN
+    );
+
+    assert!(semantic_errors(&code).is_empty());
+}
+
+#[test]
+fn annotated_lambda_as_functor() {
+    let code = format!(
+        "{} count_when(range(0, 10), (x: Number): Boolean => x % 2 == 0);",
+        COUNT_WHEN
+    );
+
+    assert!(semantic_errors(&code).is_empty());
+}
+
+#[test]
+fn function_with_another_signature_is_not_a_functor() {
+    let code = format!(
+        "{} function twice(x: Number): Number => x * 2; count_when(range(0, 10), twice);",
+        COUNT_WHEN
+    );
+
+    single_error(
+        &code,
+        "Argument filter of function count_when must be NumberFilter, got (Number) -> Number",
+    );
+}
+
+#[test]
+fn protocols_conform_structurally() {
+    // A and B conform to each other; checking it must not loop.
+    let code = "
+    protocol A { f(): Number; }
+    protocol B { f(): Number; }
+    function to_b(x: A): B => x;
+    function to_a(x: B): A => x;
+    1;
+    ";
+
+    assert!(semantic_errors(code).is_empty());
+}

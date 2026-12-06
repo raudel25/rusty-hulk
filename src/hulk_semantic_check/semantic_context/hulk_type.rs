@@ -240,29 +240,35 @@ impl HulkType {
     }
 
     pub fn is_subtype_of(type_ref: &HulkTypeRef, other: &HulkTypeRef) -> bool {
+        Self::is_subtype_of_visiting(type_ref, other, &mut vec![])
+    }
+
+    /// Protocols can conform to each other in both directions, so the types
+    /// already visited are skipped to avoid looping.
+    fn is_subtype_of_visiting(
+        type_ref: &HulkTypeRef,
+        other: &HulkTypeRef,
+        visited: &mut Vec<HulkTypeRef>,
+    ) -> bool {
         if Rc::ptr_eq(type_ref, other) {
             return true;
         }
 
-        let type_borrowed = type_ref.borrow();
-        if let Some(parent) = &type_borrowed.parent {
-            let parent_clone = parent.clone();
-            drop(type_borrowed);
-            if Self::is_subtype_of(&parent_clone, other) {
-                return true;
-            }
+        if visited.iter().any(|v| Rc::ptr_eq(v, type_ref)) {
+            return false;
         }
+        visited.push(type_ref.clone());
 
-        let type_borrowed = type_ref.borrow();
-        let protocols = type_borrowed.protocols.iter().map(|v| v.1);
+        let (parent, protocols) = {
+            let type_borrowed = type_ref.borrow();
+            let protocols: Vec<HulkTypeRef> = type_borrowed.protocols.values().cloned().collect();
+            (type_borrowed.parent.clone(), protocols)
+        };
 
-        for protocol in protocols {
-            if Self::is_subtype_of(protocol, other) {
-                return true;
-            }
-        }
-
-        false
+        parent
+            .into_iter()
+            .chain(protocols)
+            .any(|ancestor| Self::is_subtype_of_visiting(&ancestor, other, visited))
     }
 
     pub fn minimum_subtype(a: &HulkTypeRef, b: &HulkTypeRef) -> Option<HulkTypeRef> {
