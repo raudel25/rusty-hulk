@@ -137,7 +137,23 @@ impl NodeVisitor<()> for TypeInference<'_> {
         _: &Span,
     ) -> () {
         let current_type = self.type_context.get_type(d.name()).unwrap();
-        
+
+        if self.recollect {
+            let f = HulkType::get_new_function(&current_type).unwrap();
+            let context = HulkFunction::get_var_context(&f);
+
+            for (name_arg, type_arg) in HulkFunction::get_args(&f) {
+                VarCollectorContext::set_variable_with_state(
+                    &context,
+                    name_arg.as_ref(),
+                    match type_arg {
+                        Some(type_v) => InferenceState::Equal(type_v),
+                        None => InferenceState::None,
+                    },
+                );
+            }
+        }
+
         if !self.recollect {
             let f = HulkType::get_new_function(&current_type).unwrap();
             

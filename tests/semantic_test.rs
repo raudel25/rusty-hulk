@@ -146,3 +146,28 @@ fn protocol_arguments_are_not_covariant() {
 
     assert_eq!(main_type(code), Some("Object".to_string()));
 }
+
+#[test]
+fn function_arguments_keep_their_order() {
+    let code = "
+    protocol P { f(a: Number, b: String, c: Boolean): Object; }
+    type T { f(x: Number, y: String, z: Boolean): Object => 1; }
+    function g(p: P): P => p;
+    if (true) new T() else g(new T());
+    ";
+
+    // The argument order used to depend on a HashMap, so repeat to catch it.
+    for _ in 0..20 {
+        assert_eq!(main_type(code), Some("P".to_string()));
+    }
+}
+
+#[test]
+fn constructor_arguments() {
+    let code = "
+    type Point(x: Number, y: String) { a = x; b = y; }
+    new Point(1, \"a\");
+    ";
+
+    assert_eq!(main_type(code), Some("Point".to_string()));
+}

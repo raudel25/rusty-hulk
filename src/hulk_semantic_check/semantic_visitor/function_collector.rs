@@ -166,7 +166,7 @@ impl<'a> NodeVisitor<bool> for FunctionCollector<'a> {
                 }
             };
         }
-        let f = HulkFunction::new(NEW_FUNCTION.to_string(), vec![], Some(current_type.clone()));
+        let f = HulkFunction::new(NEW_FUNCTION.to_string(), args, Some(current_type.clone()));
         HulkType::set_new_function(&current_type, f);
 
         for f in functions {
