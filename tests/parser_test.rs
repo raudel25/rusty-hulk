@@ -403,3 +403,58 @@ fn lambdas_with_return_type() {
         other => panic!("expected a lambda, got {:?}", other),
     }
 }
+
+/// Parser errors as (line, message).
+fn parse_errors(code: &str) -> Vec<(usize, String)> {
+    match hulk_parser::parse_input(code) {
+        Ok(_) => vec![],
+        Err(errors) => errors
+            .into_iter()
+            .map(|e| (code[..e.span.start].matches('\n').count() + 1, e.message))
+            .collect(),
+    }
+}
+
+fn single_parse_error(code: &str, line: usize, message: &str) {
+    assert_eq!(parse_errors(code), vec![(line, message.to_string())], "{}", code);
+}
+
+#[test]
+fn let_without_in() {
+    let message =
+        "Expected 'in' and a body after the let variables: let is an expression, as in let x = 1 in x + 1";
+
+    single_parse_error("{ 1;\n  let a = b;\n};", 2, message);
+    single_parse_error("let a = b;", 1, message);
+}
+
+#[test]
+fn if_without_else() {
+    single_parse_error(
+        "{ 1;\n  if (true) 1;\n};",
+        2,
+        "Expected 'else' branch: every if needs one",
+    );
+}
+
+#[test]
+fn missing_right_operand() {
+    single_parse_error("{ 1;\n  1 + ;\n};", 2, "Expected right expression");
+    single_parse_error("{ 1;\n  1 - ;\n};", 2, "Expected right expression");
+}
+
+#[test]
+fn missing_expression_after_comma() {
+    single_parse_error("{ 1;\n  f(1, );\n};", 2, "Expected an expression after ','");
+    single_parse_error(
+        "let a = 1, in a;",
+        1,
+        "Expected a variable declaration after ','",
+    );
+}
+
+#[test]
+fn unclosed_brackets() {
+    single_parse_error("{ 1;\n  [1, 2;\n};", 2, "Expected ']' to close the vector");
+    single_parse_error("{ 1;\n  (1 + 2;\n};", 2, "Expected ')'");
+}

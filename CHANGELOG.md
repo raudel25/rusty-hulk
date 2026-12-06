@@ -48,6 +48,10 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Clearer parser errors, reported where the problem is: `let` without `in`, `if`
+  without `else`, a missing right operand of `+` or `-`, a missing expression
+  after `,`, and unclosed `(` and `[`.
+
 - Arguments without annotation are inferred only from their use in the body of
   their function, never from calls.
 - Variables and properties without annotation take the type of their
