@@ -3,7 +3,7 @@
 mod word;
 
 use crate::hulk_ast::Span;
-use crate::hulk_backend::{format_number, RuntimeError};
+use crate::hulk_backend::{format_number, math, RuntimeError};
 use crate::hulk_cil::ir::{natives, BinaryOp, Function, InstrKind, Program, TypeDef, UnaryOp, ENTRY};
 use crate::hulk_semantic_check::builtins::{
     BOOLEAN_TYPE, EQUALS_FUNCTION, HASH_FUNCTION, NUMBER_TYPE, OBJECT_TYPE, STRING_TYPE,
@@ -402,8 +402,8 @@ impl<'p, 'o> Vm<'p, 'o> {
             BinaryOp::Subtract => Word::number(x - y),
             BinaryOp::Multiply => Word::number(x * y),
             BinaryOp::Divide => Word::number(x / y),
-            BinaryOp::Power => Word::number(x.powf(y)),
-            BinaryOp::Modulus => Word::number(x % y),
+            BinaryOp::Power => Word::number(math::pow(x, y)),
+            BinaryOp::Modulus => Word::number(math::modulus(x, y)),
             BinaryOp::Less => Word::boolean(x < y),
             BinaryOp::LessEqual => Word::boolean(x <= y),
             BinaryOp::Greater => Word::boolean(x > y),
@@ -532,13 +532,13 @@ impl<'p, 'o> Vm<'p, 'o> {
             }
             natives::VECTOR_GET_INDEX => self.get_index(args[0], args[1], span)?,
             natives::SQRT => Word::number(number_arg(self, 0)?.sqrt()),
-            natives::SIN => Word::number(number_arg(self, 0)?.sin()),
-            natives::COS => Word::number(number_arg(self, 0)?.cos()),
-            natives::EXP => Word::number(number_arg(self, 0)?.exp()),
+            natives::SIN => Word::number(math::sin(number_arg(self, 0)?)),
+            natives::COS => Word::number(math::cos(number_arg(self, 0)?)),
+            natives::EXP => Word::number(math::exp(number_arg(self, 0)?)),
             natives::LOG => {
                 let base = number_arg(self, 0)?;
                 let x = number_arg(self, 1)?;
-                Word::number(x.ln() / base.ln())
+                Word::number(math::log(base, x))
             }
             natives::RAND => Word::number(self.next_random()),
             natives::CONCAT | natives::CONCAT_SPACE => {

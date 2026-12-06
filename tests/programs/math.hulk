@@ -1,0 +1,12 @@
+// The numeric builtins give the same digits in every backend.
+{
+    print(sin(1)); print(cos(1)); print(sin(PI / 6)); print(cos(PI)); print(sin(100));
+    print(exp(1)); print(exp(-3.2)); print(exp(10));
+    print(log(10, 1000)); print(log(E, 10)); print(log(2, 0.125)); print(log(3, 7));
+    print(sqrt(2)); print(2 ^ 0.5); print(2 ^ (-2)); print(1.5 ^ 3); print(10 ^ (-3));
+    print(7.5 % 2); print((-7) % 3); print(7 % (-3));
+    print(1 / 7); print(22 / 7); print(2 ^ 60); print(1 / 0); print((-1) / 0);
+    for (i in range(1, 21)) {
+        let x = i * 0.37 - 4 in print([sin(x), cos(x), exp(x / 3), log(10, i * 1.7), 1.1 ^ x]);
+    };
+};

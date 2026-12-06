@@ -3,7 +3,7 @@ use crate::hulk_backend::RuntimeError;
 use crate::hulk_interpreter::builtins::builtin_name;
 use crate::hulk_interpreter::environment::{Frame, Scope, ScopeRef};
 use crate::hulk_interpreter::runtime_types::{dec_var_name, MethodInfo, RuntimeTypes};
-use crate::hulk_backend::{format_number, imp_type_name, unescape};
+use crate::hulk_backend::{format_number, imp_type_name, math, unescape};
 use crate::hulk_interpreter::value::{Function, FunctionValue, Instance, Value, Vector};
 use crate::hulk_semantic_check::CheckedProgram;
 use crate::hulk_semantic_check::builtins::{
@@ -298,8 +298,8 @@ impl<'a, 't> Evaluator<'a, 't> {
             BinaryOp::Subtract => Value::Number(a - b),
             BinaryOp::Multiply => Value::Number(a * b),
             BinaryOp::Divide => Value::Number(a / b),
-            BinaryOp::Power => Value::Number(a.powf(b)),
-            BinaryOp::Modulus => Value::Number(a % b),
+            BinaryOp::Power => Value::Number(math::pow(a, b)),
+            BinaryOp::Modulus => Value::Number(math::modulus(a, b)),
             BinaryOp::Less => Value::Boolean(a < b),
             BinaryOp::LessEqual => Value::Boolean(a <= b),
             BinaryOp::Greater => Value::Boolean(a > b),

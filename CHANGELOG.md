@@ -7,6 +7,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Numbers are printed with up to 15 significant digits, like `%.15g`
+  (`0.1 + 0.2` is `0.3`), and `sin`, `cos`, `exp`, `log`, `^` and `%` use the
+  same algorithm in every backend, so all of them print the same.
 - A loop with no iterations is `null`, which can be printed, compared and
   tested with `is`; only arithmetic, conditions, indexing and methods other
   than `Object`'s fail with it.

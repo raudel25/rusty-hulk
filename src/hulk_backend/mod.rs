@@ -1,3 +1,5 @@
+pub mod math;
+
 use crate::hulk_ast::{ImpType, Span};
 use crate::hulk_semantic_check::CheckedProgram;
 use std::io::Write;
@@ -22,12 +24,69 @@ pub trait Backend {
     fn execute(&self, program: &CheckedProgram, out: &mut (dyn Write + Send)) -> Result<(), RuntimeError>;
 }
 
-/// Integers are shown without decimals: `3`, not `3.0`.
+/// Integers below 1e15 are shown without decimals (`3`, not `3.0`). Other
+/// numbers are shown with up to 15 significant digits and no trailing zeros,
+/// in scientific notation outside [1e-5, 1e15), like C's `%.15g`. The digits
+/// come from `math::significant_digits`, which the MIPS runtime computes the
+/// same way, so every backend prints the same.
 pub fn format_number(n: f64) -> String {
-    if n.is_finite() && n.fract() == 0.0 && n.abs() < 1e15 {
-        format!("{}", n as i64)
+    if !n.is_finite() {
+        return format!("{}", n);
+    }
+    if n.fract() == 0.0 && n.abs() < 1e15 {
+        return format!("{}", n as i64);
+    }
+
+    let negative = n < 0.0;
+    let (digits, exponent) = math::significant_digits(n.abs());
+    let digits = digits.trim_end_matches('0');
+    let sign = if negative { "-" } else { "" };
+
+    if (-5..15).contains(&exponent) {
+        let text = if exponent >= 0 {
+            let point = exponent as usize + 1;
+            if digits.len() <= point {
+                format!("{}{}", digits, "0".repeat(point - digits.len()))
+            } else {
+                format!("{}.{}", &digits[..point], &digits[point..])
+            }
+        } else {
+            format!("0.{}{}", "0".repeat((-exponent - 1) as usize), digits)
+        };
+        format!("{}{}", sign, text)
     } else {
-        format!("{}", n)
+        let (first, rest) = digits.split_at(1);
+        let fraction = if rest.is_empty() { String::new() } else { format!(".{}", rest) };
+        let exponent_sign = if exponent < 0 { '-' } else { '+' };
+        format!("{}{}{}e{}{:02}", sign, first, fraction, exponent_sign, exponent.abs())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_number;
+
+    #[test]
+    fn numbers_have_up_to_15_significant_digits() {
+        let cases = [
+            (3.0, "3"),
+            (-42.0, "-42"),
+            (1.5, "1.5"),
+            (0.1 + 0.2, "0.3"),
+            (1.0 / 3.0, "0.333333333333333"),
+            (-2.0 / 3.0, "-0.666666666666667"),
+            (123.456, "123.456"),
+            (0.00001, "0.00001"),
+            (0.000001, "1e-06"),
+            (1.5e20, "1.5e+20"),
+            (1e15, "1e+15"),
+            (123456789012.5, "123456789012.5"),
+            (f64::INFINITY, "inf"),
+        ];
+
+        for (n, text) in cases {
+            assert_eq!(format_number(n), text, "{}", n);
+        }
     }
 }
 

@@ -420,8 +420,14 @@ Runtime behavior:
 
 **Decisions:**
 
-- Integers are printed without decimals (`3`, not `3.0`); other numbers use
-  the shortest representation that round-trips (`1.5`).
+- Integers below 1e15 are printed without decimals (`3`, not `3.0`). Other
+  numbers have up to 15 significant digits without trailing zeros, in
+  scientific notation outside [1e-5, 1e15), like C's `%.15g`: `0.1 + 0.2` is
+  `0.3`, `1 / 3` is `0.333333333333333`, `1.5 * 10 ^ 20` is `1.5e+20`.
+- `sin`, `cos`, `exp`, `log`, `^` and `%` are computed with the same series
+  and operations in every backend (`src/hulk_backend/math.rs`, mirrored by
+  the MIPS runtime), and the digits are rounded by scaling in floating point,
+  so every backend prints exactly the same.
 - The default `toString()` of an object is its type name; vectors are printed
   as `[1, 2, 3]`.
 - The default `equals` compares references (values, for `Number`, `String` and

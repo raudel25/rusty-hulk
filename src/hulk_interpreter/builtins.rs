@@ -1,5 +1,5 @@
 use crate::hulk_ast::Span;
-use crate::hulk_backend::RuntimeError;
+use crate::hulk_backend::{math, RuntimeError};
 use crate::hulk_interpreter::evaluator::{EvalResult, Evaluator};
 use crate::hulk_interpreter::value::Value;
 use crate::hulk_semantic_check::builtins::{
@@ -43,13 +43,13 @@ impl<'a, 't> Evaluator<'a, 't> {
                 Ok(args[0].clone())
             }
             SQRT_FUNCTION => Ok(Value::Number(self.number(&args[0], span)?.sqrt())),
-            SIN_FUNCTION => Ok(Value::Number(self.number(&args[0], span)?.sin())),
-            COS_FUNCTION => Ok(Value::Number(self.number(&args[0], span)?.cos())),
-            EXP_FUNCTION => Ok(Value::Number(self.number(&args[0], span)?.exp())),
+            SIN_FUNCTION => Ok(Value::Number(math::sin(self.number(&args[0], span)?))),
+            COS_FUNCTION => Ok(Value::Number(math::cos(self.number(&args[0], span)?))),
+            EXP_FUNCTION => Ok(Value::Number(math::exp(self.number(&args[0], span)?))),
             LOG_FUNCTION => {
                 let base = self.number(&args[0], span)?;
                 let x = self.number(&args[1], span)?;
-                Ok(Value::Number(x.ln() / base.ln()))
+                Ok(Value::Number(math::log(base, x)))
             }
             RAND_FUNCTION => Ok(Value::Number(self.next_random())),
             RANGE_FUNCTION => self.construct(RANGE_TYPE, args, span),
