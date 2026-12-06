@@ -9,10 +9,25 @@ use std::collections::{HashMap, HashSet};
 /// An edge u -> v means that inferring u needs the signatures of v. Arguments
 /// are inferred only from the body of their function, so callees never depend
 /// on their callers.
-pub fn dependency_order(program: &Vec<Node>) -> Vec<Vec<usize>> {
-    let graph = build_graph(program);
+pub fn dependency_order(graph: &Vec<HashSet<usize>>) -> Vec<Vec<usize>> {
+    Tarjan::new(graph).sccs()
+}
 
-    Tarjan::new(&graph).sccs()
+/// The nodes that depend, directly or transitively, on any of `nodes`,
+/// including them.
+pub fn dependents_of(graph: &Vec<HashSet<usize>>, nodes: &HashSet<usize>) -> HashSet<usize> {
+    let mut reached = nodes.clone();
+    let mut pending: Vec<usize> = nodes.iter().cloned().collect();
+
+    while let Some(v) = pending.pop() {
+        for (u, edges) in graph.iter().enumerate() {
+            if edges.contains(&v) && reached.insert(u) {
+                pending.push(u);
+            }
+        }
+    }
+
+    reached
 }
 
 enum Reference {
@@ -21,7 +36,9 @@ enum Reference {
     Member(String),
 }
 
-fn build_graph(program: &Vec<Node>) -> Vec<HashSet<usize>> {
+/// The dependency graph of the program: the edges of node i are the nodes it
+/// depends on.
+pub fn build_graph(program: &Vec<Node>) -> Vec<HashSet<usize>> {
     let mut functions: HashMap<String, usize> = HashMap::new();
     let mut types: HashMap<String, usize> = HashMap::new();
     let mut members: HashMap<String, Vec<usize>> = HashMap::new();
@@ -318,7 +335,7 @@ mod tests {
         let program = parse_input("function f() => g(1); function g(x) => x; f();").unwrap();
 
         // g, then f, then main: g does not depend on its callers.
-        assert_eq!(dependency_order(&program), vec![vec![1], vec![0], vec![2]]);
+        assert_eq!(dependency_order(&build_graph(&program)), vec![vec![1], vec![0], vec![2]]);
     }
 
     #[test]
@@ -330,6 +347,15 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(dependency_order(&program), vec![vec![0, 1], vec![2]]);
+        assert_eq!(dependency_order(&build_graph(&program)), vec![vec![0, 1], vec![2]]);
+    }
+
+    #[test]
+    fn dependents_are_transitive() {
+        // 0 -> 1 -> 2, 3 alone
+        let graph = graph_of(&[(0, 1), (1, 2)], 4);
+
+        assert_eq!(dependents_of(&graph, &HashSet::from([2])), HashSet::from([0, 1, 2]));
+        assert_eq!(dependents_of(&graph, &HashSet::from([3])), HashSet::from([3]));
     }
 }

@@ -781,6 +781,27 @@ fn uninferred_types_do_not_cascade() {
 }
 
 #[test]
+fn uninferred_types_independent_of_errors_are_reported() {
+    assert_eq!(
+        semantic_errors("function g() => let a = b in a; function f(x) => x; 1;"),
+        vec![
+            "Variable b is not defined".to_string(),
+            "Cannot infer the type of argument x of function f".to_string(),
+            "Cannot infer the return type of function f".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn uninferred_types_that_depend_on_errors_are_not_reported() {
+    // h depends on g, which depends on f, which has an error.
+    single_error(
+        "function f() => b; function g() => f(); function h(x) => g(); 1;",
+        "Variable b is not defined",
+    );
+}
+
+#[test]
 fn override_with_the_same_signature() {
     let code = "
     type A { m(x: Number): Number => x; }

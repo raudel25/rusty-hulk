@@ -5,6 +5,12 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Errors about types that cannot be inferred are no longer hidden by any other
+  error in the program, only by errors in the same declaration or in the ones
+  it depends on.
+
 ### Added
 
 - Keyword expressions (`let`, `if`, `while`, `for`) as the last operand of an

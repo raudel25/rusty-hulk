@@ -317,8 +317,10 @@ The compiler reports, with their position:
 - protocols that are instantiated or have untyped methods, inheriting from
   `Number`, `String` or `Boolean`, overrides with another signature, protocol
   extensions that break variance, `base` without an inherited implementation;
-- symbols whose type cannot be inferred (only when there are no other errors,
-  since they are usually a consequence of them).
+- symbols whose type cannot be inferred. They are usually a consequence of
+  other errors, so they are not reported in a function, type or main
+  expression that has other errors or depends, even transitively, on one that
+  has them.
 
 ## Not implemented
 

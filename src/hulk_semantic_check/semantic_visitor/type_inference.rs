@@ -14,7 +14,9 @@ use crate::hulk_semantic_check::semantic_context::var_collector_context::{
 use crate::hulk_semantic_check::semantic_visitor::create_helper::{
     create_function_value, create_invoke, create_iterable, create_vector,
 };
-use crate::hulk_semantic_check::semantic_visitor::dependency_graph::dependency_order;
+use crate::hulk_semantic_check::semantic_visitor::dependency_graph::{
+    build_graph, dependency_order, dependents_of,
+};
 use crate::hulk_semantic_check::semantic_visitor::inference_helper::{
     inference_binary_op, inference_binary_op_inner, inference_dec_var_expr, inference_expr,
     inference_function_call, inference_unary_op, inference_unary_op_inner,
@@ -22,6 +24,7 @@ use crate::hulk_semantic_check::semantic_visitor::inference_helper::{
 use crate::hulk_semantic_check::semantic_visitor::visit_helper::{visit_dec_var, visit_imp_type};
 use crate::hulk_semantic_check::SemanticError;
 use crate::hulk_visitor::{ExprVisitor, NodeVisitor};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 #[derive(PartialEq)]
@@ -48,9 +51,14 @@ pub struct TypeInference<'a> {
     pass: Pass,
     pub main_type: Option<HulkTypeRef>,
     pub errors: Vec<SemanticError>,
-    /// Types that could not be inferred. They are usually a consequence of
-    /// other errors, so they are only reported when there are none.
-    uninferred: Vec<SemanticError>,
+    /// Types that could not be inferred, with the node where they are. They
+    /// are usually a consequence of other errors, so they are only reported
+    /// for nodes that neither have errors nor depend on nodes that have them.
+    uninferred: Vec<(usize, SemanticError)>,
+    /// Index of the node being checked.
+    current_node: usize,
+    /// Nodes where errors were reported.
+    error_nodes: HashSet<usize>,
 }
 
 /// Name of a function value whose signature is not known yet.
@@ -76,6 +84,8 @@ impl<'a> TypeInference<'a> {
             main_type: None,
             errors: vec![],
             uninferred: vec![],
+            current_node: 0,
+            error_nodes: HashSet::new(),
         }
     }
 
@@ -91,7 +101,8 @@ impl<'a> TypeInference<'a> {
 
         self.pass = Pass::Infer;
 
-        let sccs = dependency_order(program);
+        let graph = build_graph(program);
+        let sccs = dependency_order(&graph);
 
         // Infer every component after the ones it depends on, repeating it
         // until its signatures stop changing.
@@ -115,18 +126,22 @@ impl<'a> TypeInference<'a> {
 
         for scc in &sccs {
             for &i in scc {
+                self.current_node = i;
                 self.visit_node(&program[i]);
             }
         }
 
-        if self.errors.is_empty() {
-            self.errors.append(&mut self.uninferred);
+        let tainted = dependents_of(&graph, &self.error_nodes);
+        for (node, error) in std::mem::take(&mut self.uninferred) {
+            if !tainted.contains(&node) {
+                self.errors.push(error);
+            }
         }
     }
 
     fn report_uninferred(&mut self, message: String, span: Span) {
         if self.pass == Pass::Check {
-            self.uninferred.push(SemanticError::new(message, span));
+            self.uninferred.push((self.current_node, SemanticError::new(message, span)));
         }
     }
 
@@ -231,6 +246,7 @@ impl<'a> TypeInference<'a> {
 
     fn report(&mut self, error: SemanticError) {
         if self.pass == Pass::Check {
+            self.error_nodes.insert(self.current_node);
             self.errors.push(error);
         }
     }

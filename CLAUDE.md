@@ -51,8 +51,8 @@ docs/LANGUAGE.md                the HULK dialect implemented, and its decisions
      (`dependency_graph.rs`, Tarjan) in dependency order, repeating each one
      until its signatures stop changing (at most `MAX_ITERATIONS`).
    - `Check`: one last visit; errors are only reported here (`report`). Errors
-     about types that cannot be inferred are only kept if there are no other
-     errors.
+     about types that cannot be inferred are dropped for nodes that have other
+     errors or depend on one that has them (`dependents_of`).
 
 Inference rules worth knowing before changing `type_inference.rs`:
 
