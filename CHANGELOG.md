@@ -10,6 +10,10 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Keyword expressions (`let`, `if`, `while`, `for`) as the last operand of an
   operator, as in `total + if (c) 1 else 0`.
 - Generator vectors with a single bar, `[x ^ 2 | x in range(1, 10)]`.
+- Functions and lambdas can be passed where a functor protocol (with an
+  `invoke` method) is expected, and untyped lambda arguments take their types
+  from the expected functor.
+- Structural conformance between protocols.
 - Return type annotations in lambdas, `(x: Number): Boolean => x > 0`. A
   declared return type also infers untyped returned arguments, in lambdas and
   functions.
@@ -80,3 +84,5 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Functions declared after a protocol with `extends` were registered as
   methods of that protocol.
 - Lambdas with different signatures were considered the same type.
+- Function values were shown as `system` in error messages; they are now named
+  after their signature.

@@ -203,6 +203,27 @@ Lambdas can annotate their arguments and, with parentheses, their return type:
 Global functions and lambdas can be used as values, and any object with an
 `invoke` method can be called as `obj(args)`.
 
+A function or lambda can be passed wherever a functor protocol (a protocol with
+an `invoke` method) is expected, if its signature conforms to it (L1138):
+
+```hulk
+protocol NumberFilter { invoke(x: Number): Boolean; }
+
+function count_when(numbers: Number*, filter: NumberFilter): Number {
+    let total = 0 in {
+        for (x in numbers) total := total + if (filter(x)) 1 else 0;
+        total;
+    };
+}
+
+count_when(range(0, 10), (x) => x % 2 == 0);
+```
+
+The untyped arguments of a lambda take their types from the expected functor
+when the lambda is passed to a parameter or assigned to an annotated variable
+(`let f: NumberFilter = (x) => ...`). Function values are named after their
+signature in error messages, as in `(Number) -> Boolean`.
+
 **Decision:** if the branches of an `if` are two functions with no common
 ancestor and exactly one shared signature protocol, the `if` has that protocol
 instead of `Object`, so the result can still be called.
@@ -237,8 +258,9 @@ The builtin types are `Object`, `Number`, `String`, `Boolean` and `Range`.
 ## Type checking
 
 `A` conforms to `B` (`A <= B`) when `A` is `B`, inherits from it, or implements
-it if `B` is a protocol. `Number`, `String` and `Boolean` only conform to
-themselves and `Object`.
+it if `B` is a protocol. A protocol conforms to another if every type that
+conforms to it would conform to the other, even without `extends` (L909).
+`Number`, `String` and `Boolean` only conform to themselves and `Object`.
 
 The type of an `if` is the lowest common ancestor of its branches, ultimately
 `Object` (L711). Values must conform to:
@@ -303,9 +325,6 @@ The compiler reports, with their position:
 - **Execution:** there is no interpreter or code generator, so `hulk run` does
   not run programs. The specification proposes BANNER, a 3-address code, as an
   optional intermediate representation (L31).
-- **Functors (partially):** passing a function or lambda where a protocol with
-  `invoke` declared by the program is expected (L1138), and inferring the
-  arguments of a lambda from that protocol.
 - **`Enumerable`:** the protocol with `iter()` and `for` over enumerables
   (L990).
 - **Macros:** `def`, symbolic arguments, placeholders and `match` (L1224).
