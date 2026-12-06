@@ -41,6 +41,9 @@ pub struct TypeInference<'a> {
     pass: Pass,
     pub main_type: Option<HulkTypeRef>,
     pub errors: Vec<SemanticError>,
+    /// Types that could not be inferred. They are usually a consequence of
+    /// other errors, so they are only reported when there are none.
+    uninferred: Vec<SemanticError>,
 }
 
 pub const SYSTEM_TYPE: &str = "system";
@@ -60,6 +63,7 @@ impl<'a> TypeInference<'a> {
             current_type: None,
             main_type: None,
             errors: vec![],
+            uninferred: vec![],
         }
     }
 
@@ -101,6 +105,60 @@ impl<'a> TypeInference<'a> {
             for &i in scc {
                 self.visit_node(&program[i]);
             }
+        }
+
+        if self.errors.is_empty() {
+            self.errors.append(&mut self.uninferred);
+        }
+    }
+
+    fn report_uninferred(&mut self, message: String, span: Span) {
+        if self.pass == Pass::Check {
+            self.uninferred.push(SemanticError::new(message, span));
+        }
+    }
+
+    /// Reports the arguments, and the return type unless it is a
+    /// constructor, whose type could not be inferred.
+    fn check_inferred_function(&mut self, kind: &str, name: &str, f: &HulkFunctionRef, span: &Span) {
+        if self.pass != Pass::Check {
+            return;
+        }
+
+        let var_context = HulkFunction::get_var_context(f);
+
+        for (arg, annotation) in HulkFunction::get_args(f) {
+            let inferred = annotation.is_some()
+                || VarCollectorContext::get_variable(&var_context, arg.as_str())
+                    .and_then(|state| state.get_type())
+                    .is_some();
+
+            if !inferred {
+                self.report_uninferred(
+                    format!("Cannot infer the type of argument {} of {} {}", arg, kind, name),
+                    span.clone(),
+                );
+            }
+        }
+
+        if kind != "type" && HulkFunction::get_return_type(f).is_none() {
+            self.report_uninferred(
+                format!("Cannot infer the return type of {} {}", kind, name),
+                span.clone(),
+            );
+        }
+    }
+
+    fn check_inferred_variable(&mut self, what: &str, d: &DecVar, context: &VarCollectorContextRef) {
+        let inferred = VarCollectorContext::get_variable(context, d.name().as_str())
+            .and_then(|state| state.get_type())
+            .is_some();
+
+        if !inferred {
+            self.report_uninferred(
+                format!("Cannot infer the type of {} {}", what, d.name()),
+                d.span(),
+            );
         }
     }
 
@@ -513,6 +571,12 @@ impl NodeVisitor<()> for TypeInference<'_> {
                 HulkFunction::set_return_type(&f, return_type);
             }
 
+            let kind = match self.current_type {
+                Some(_) => "method",
+                None => "function",
+            };
+            self.check_inferred_function(kind, d.name().as_str(), &f, &d.span());
+
             self.refresh_function_value(d.name().as_str(), &f);
 
             return;
@@ -600,7 +664,12 @@ impl NodeVisitor<()> for TypeInference<'_> {
                 }
                 self.check_annotation("Property", d, &value, expr.span());
             }
-            
+
+            for (d, _) in properties {
+                self.check_inferred_variable("property", d, &property_context);
+            }
+            self.check_inferred_function("type", d.name(), &f, d.span());
+
             self.current_context = aux;
         }
 
@@ -936,9 +1005,11 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         VarCollectorContext::set_variable_with_state(&child, d.name().as_str(), state);
 
         let aux = self.current_context.clone();
-        self.current_context = child;
+        self.current_context = child.clone();
         let body_type = self.visit_expr(body);
         self.current_context = aux;
+
+        self.check_inferred_variable("variable", d, &child);
 
         body_type
     }
@@ -985,6 +1056,7 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
                 self.report(error);
             }
             self.check_annotation("Variable", d, &value, expr.span());
+            self.check_inferred_variable("variable", d, &child_context);
 
             self.current_context = child_context;
         }
@@ -1164,6 +1236,11 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         self.current_context = child;
 
         let inner_type = self.visit_expr(inner);
+
+        for arg in args {
+            let context = self.current_context.clone();
+            self.check_inferred_variable("lambda argument", arg, &context);
+        }
 
         let args = args_name
             .iter()

@@ -725,3 +725,48 @@ fn properties_are_private() {
         "Type A has no property y",
     );
 }
+
+#[test]
+fn uninferred_arguments() {
+    single_error(
+        "function f(x) => 1; 1;",
+        "Cannot infer the type of argument x of function f",
+    );
+    single_error(
+        "type A { m(x) => 1; } 1;",
+        "Cannot infer the type of argument x of method m",
+    );
+    single_error("(x) => 1;", "Cannot infer the type of lambda argument x");
+}
+
+#[test]
+fn uninferred_constructor_and_properties() {
+    assert_eq!(
+        semantic_errors("type A(v) { x = v; } 1;"),
+        vec![
+            "Cannot infer the type of property x".to_string(),
+            "Cannot infer the type of argument v of type A".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn uninferred_return_and_variable() {
+    assert_eq!(
+        semantic_errors("function f() => f(); let x = f() in 1;"),
+        vec![
+            "Cannot infer the return type of function f".to_string(),
+            "Cannot infer the type of variable x".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn arguments_inferred_from_calls_are_not_reported() {
+    assert!(semantic_errors("function f(x) => x; f(1);").is_empty());
+}
+
+#[test]
+fn uninferred_types_do_not_cascade() {
+    single_error("let x = y in x;", "Variable y is not defined");
+}
