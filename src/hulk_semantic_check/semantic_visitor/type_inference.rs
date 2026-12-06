@@ -367,11 +367,8 @@ impl<'a> TypeInference<'a> {
                 }
                 let Some(inner_type) = self.current_type.clone() else { return };
 
-                if HulkType::get_function(&inner_type, name).is_some() {
-                    self.report(SemanticError::new(
-                        format!("Cannot assign to method {}", name),
-                        span.clone(),
-                    ));
+                // Assigning to a method is reported before visiting the target.
+                if HulkType::get_property_state(&inner_type, name).is_none() {
                     return;
                 }
 
@@ -554,11 +551,11 @@ impl<'a> TypeInference<'a> {
     /// Updates the protocol of a function value with the signature inferred so
     /// far, so it can be passed where a function type is expected.
     fn refresh_function_value(&mut self, name: &str, f: &HulkFunctionRef) {
-        let context = match &self.current_type {
-            Some(current_type) => HulkType::get_property_context(current_type),
-            None => self.type_context.main_context.clone(),
-        };
+        if self.current_type.is_some() {
+            return;
+        }
 
+        let context = self.type_context.main_context.clone();
         let value = VarCollectorContext::get_variable(&context, name).and_then(|s| s.get_type());
         let Some(value) = value else { return };
 
@@ -675,18 +672,17 @@ impl NodeVisitor<()> for TypeInference<'_> {
             );
         }
 
-        let new_type = create_function_value(self.type_context, &f);
+        // Global functions are also values; methods are only called, and live
+        // apart from properties (a type may have both `current` and `current()`).
+        if self.current_type.is_none() {
+            let new_type = create_function_value(self.type_context, &f);
 
-        let context = match &self.current_type {
-            Some(current_type) => &HulkType::get_property_context(current_type),
-            None => &self.current_context,
-        };
-
-        VarCollectorContext::set_variable_with_state(
-            context,
-            d.name().as_ref(),
-            InferenceState::Equal(new_type),
-        );
+            VarCollectorContext::set_variable_with_state(
+                &self.current_context,
+                d.name().as_ref(),
+                InferenceState::Equal(new_type),
+            );
+        }
     }
 
     fn visit_type(
@@ -967,6 +963,23 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
 
     fn visit_assign(&mut self, expr_set: &Expr, expr: &Expr, span: &Span) -> Option<HulkTypeRef> {
         let inference_val = self.visit_expr(expr);
+
+        if let Expr::Property { expr: inner, name, .. } = expr_set {
+            let is_method = self.is_method_self(inner)
+                && self.current_type.as_ref().is_some_and(|t| {
+                    HulkType::get_property_state(t, name).is_none()
+                        && HulkType::get_function(t, name).is_some()
+                });
+
+            if is_method {
+                self.report(SemanticError::new(
+                    format!("Cannot assign to method {}", name),
+                    span.clone(),
+                ));
+                return inference_val;
+            }
+        }
+
         let inference_set = self.visit_expr(expr_set);
 
         self.check_assign(expr_set, &inference_val, &inference_set, span);
@@ -1144,14 +1157,20 @@ impl ExprVisitor<Option<HulkTypeRef>> for TypeInference<'_> {
         let inner_type = self.visit_expr(inner)?;
 
         if HulkType::get_property_state(&inner_type, name.as_str()).is_none() {
-            self.report(SemanticError::new(
-                format!(
+            let message = match HulkType::get_function(&inner_type, name.as_str()) {
+                Some(_) => format!(
+                    "Method {} of type {} must be called",
+                    name,
+                    HulkType::get_name(&inner_type)
+                ),
+                None => format!(
                     "Type {} has no property {}",
                     HulkType::get_name(&inner_type),
                     name
                 ),
-                span.clone(),
-            ));
+            };
+
+            self.report(SemanticError::new(message, span.clone()));
             return None;
         }
 

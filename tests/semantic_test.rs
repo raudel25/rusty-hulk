@@ -855,3 +855,25 @@ fn hidden_self_is_a_normal_variable() {
 fn vector_size() {
     assert_eq!(main_type("[1, 2, 3].size();"), Some("Number".to_string()));
 }
+
+#[test]
+fn property_and_method_with_the_same_name() {
+    let code = "
+    type Counter {
+        current = 0;
+        current(): Number => self.current;
+        next(): Boolean => (self.current := self.current + 1) < 10;
+    }
+    new Counter().current();
+    ";
+
+    assert_eq!(main_type(code), Some("Number".to_string()));
+}
+
+#[test]
+fn methods_must_be_called() {
+    single_error(
+        "type A { m() => 1; get() => self.m; } 1;",
+        "Method m of type A must be called",
+    );
+}
