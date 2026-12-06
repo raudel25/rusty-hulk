@@ -7,11 +7,14 @@ use crate::hulk_semantic_check::semantic_context::var_collector_context::{
 use crate::hulk_semantic_check::semantic_visitor::create_helper::{
     create_function_value, create_iterable,
 };
+use crate::hulk_semantic_check::semantic_visitor::type_inference::NEW_FUNCTION;
 
 pub const OBJECT_TYPE: &str = "Object";
 pub const STRING_TYPE: &str = "String";
 pub const NUMBER_TYPE: &str = "Number";
 pub const BOOLEAN_TYPE: &str = "Boolean";
+
+pub const RANGE_TYPE: &str = "Range";
 
 pub const ITERABLE_PROTOCOL: &str = "Iterable";
 pub const INDEXABLE_PROTOCOL: &str = "Indexable";
@@ -102,12 +105,74 @@ pub fn hulk_pre_defined_types(context: &mut TypeCollectorContext) {
     HulkType::set_function(&indexable, set_index);
 
     HulkType::set_function(&comparable, compare_to);
+
+    hulk_pre_defined_range(context);
+}
+
+/// The builtin `Range` type, as the specification defines it:
+///
+/// ```hulk
+/// type Range(min: Number, max: Number) {
+///     min = min;
+///     max = max;
+///     current = min - 1;
+///     next(): Boolean => (self.current := self.current + 1) < max;
+///     current(): Number => self.current;
+/// }
+/// ```
+fn hulk_pre_defined_range(context: &mut TypeCollectorContext) {
+    let object = context.get_hulk_type(OBJECT_TYPE).unwrap();
+    let number = context.get_hulk_type(NUMBER_TYPE).unwrap();
+    let boolean = context.get_hulk_type(BOOLEAN_TYPE).unwrap();
+
+    let range = HulkType::new_with_father(RANGE_TYPE.to_string(), object, false);
+
+    let new_function = HulkFunction::new(
+        NEW_FUNCTION.to_string(),
+        vec![
+            ("min".to_string(), Some(number.clone())),
+            ("max".to_string(), Some(number.clone())),
+        ],
+        Some(range.clone()),
+    );
+    let new_context = HulkFunction::get_var_context(&new_function);
+    for arg in ["min", "max"] {
+        VarCollectorContext::set_variable_with_state(
+            &new_context,
+            arg,
+            InferenceState::Equal(number.clone()),
+        );
+    }
+    HulkType::set_new_function(&range, new_function);
+
+    let property_context = HulkType::get_property_context(&range);
+    for property in ["min", "max", "current"] {
+        VarCollectorContext::declare_variable(
+            &property_context,
+            property,
+            InferenceState::Equal(number.clone()),
+        );
+    }
+
+    HulkType::set_function(
+        &range,
+        HulkFunction::new(NEXT_FUNCTION.to_string(), vec![], Some(boolean)),
+    );
+    HulkType::set_function(
+        &range,
+        HulkFunction::new(CURRENT_FUNCTION.to_string(), vec![], Some(number)),
+    );
+
+    context.set_type(range);
 }
 
 pub fn hulk_pre_defined_functions(context: &mut TypeCollectorContext) {
     let object = context.get_hulk_type(OBJECT_TYPE).unwrap();
     let number = context.get_hulk_type(NUMBER_TYPE).unwrap();
-    let number_iterable = create_iterable(context, number.clone());
+    let range = context.get_hulk_type(RANGE_TYPE).unwrap();
+
+    // Number* exists from the start, so Range is known to implement it.
+    create_iterable(context, number.clone());
 
     let unary_number = |name: &'static str| {
         (
@@ -132,7 +197,7 @@ pub fn hulk_pre_defined_functions(context: &mut TypeCollectorContext) {
         (
             RANGE_FUNCTION,
             vec![("min", number.clone()), ("max", number.clone())],
-            number_iterable,
+            range,
         ),
     ];
 

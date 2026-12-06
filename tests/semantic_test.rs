@@ -209,7 +209,7 @@ fn predefined_print() {
 
 #[test]
 fn predefined_range() {
-    assert_eq!(main_type("range(0, 10);"), Some("Number*".to_string()));
+    assert_eq!(main_type("range(0, 10);"), Some("Range".to_string()));
     assert_eq!(
         main_type("for (i in range(0, 10)) i;"),
         Some("Number".to_string())
@@ -646,7 +646,7 @@ fn for_needs_an_iterable() {
 #[test]
 fn user_iterable() {
     let code = "
-    type Range(min: Number, max: Number) {
+    type MyRange(min: Number, max: Number) {
         min = min;
         max = max;
         value = min - 1;
@@ -654,7 +654,7 @@ fn user_iterable() {
         current(): Number => self.value;
         reset(): Object => self.value := self.min - 1;
     }
-    for (x in new Range(0, 3)) x + 1;
+    for (x in new MyRange(0, 3)) x + 1;
     ";
 
     assert!(semantic_errors(code).is_empty());
@@ -876,4 +876,11 @@ fn methods_must_be_called() {
         "type A { m() => 1; get() => self.m; } 1;",
         "Method m of type A must be called",
     );
+}
+
+#[test]
+fn range_is_a_builtin_type() {
+    assert!(semantic_errors("function f(xs: Number*) => xs; f(range(0, 3));").is_empty());
+    assert_eq!(main_type("new Range(0, 3).current();"), Some("Number".to_string()));
+    single_error("type Range { } 1;", "Type with name 'Range' already exists");
 }
