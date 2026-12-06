@@ -130,6 +130,7 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The MIPS backend ignores the banner that SPIM 8.0 prints even with `-quiet`.
 - A sign can follow any operator (`2 ^ -2`, `2 * -3`, `1 - -2`); it was only
   accepted at the start of a sum. Signs bind looser than `^`: `-2 ^ 2` is `-4`.
 - Inheritance cycles are reported at the declaration of their first type,

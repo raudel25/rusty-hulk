@@ -51,6 +51,7 @@ rt_numbuf:      .space 64
 rt_tmpdigits:   .space 32
 
 rt_marker:              .asciiz "@@HULK_ERROR@@ "
+rt_start_marker:        .asciiz "@@HULK_START@@"
 rt_msg_null:            .asciiz "Cannot use the value of a loop with no iterations"
 rt_msg_expected_number: .asciiz "Expected Number, got "
 rt_msg_expected_boolean: .asciiz "Expected Boolean, got "
@@ -130,6 +131,11 @@ main:
 main_threshold:
         sw $t0, rt_min_threshold
         sw $t0, rt_threshold
+        # Where the output of the program starts: some versions of SPIM print
+        # a banner before it, even with -quiet.
+        li $v0, 4
+        la $a0, rt_start_marker
+        syscall
         jal h__Sentry
         li $v0, 10
         syscall

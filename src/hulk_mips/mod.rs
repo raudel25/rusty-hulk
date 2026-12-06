@@ -15,6 +15,10 @@ use std::time::{Duration, Instant};
 /// expression that failed and the message.
 const ERROR_MARKER: &str = "@@HULK_ERROR@@ ";
 
+/// What the runtime prints before running the program; anything before it is
+/// SPIM's (SPIM 8.0 prints a banner even with -quiet).
+const START_MARKER: &str = "@@HULK_START@@";
+
 /// How long a program can run in SPIM.
 const TIME_LIMIT: Duration = Duration::from_secs(60);
 
@@ -87,6 +91,10 @@ impl Backend for MipsBackend {
         let output = output.map_err(failure)?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
+        let stdout = match stdout.find(START_MARKER) {
+            Some(i) => &stdout[i + START_MARKER.len()..],
+            None => &stdout[..],
+        };
         let (program_output, error) = match stdout.find(ERROR_MARKER) {
             Some(i) => (&stdout[..i], Some(&stdout[i + ERROR_MARKER.len()..])),
             None => (&stdout[..], None),
