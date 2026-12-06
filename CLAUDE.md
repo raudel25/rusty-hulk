@@ -9,7 +9,8 @@ written in Rust. The language reference for this project is
 
 ```sh
 cargo build                      # regenerates the parser if the grammar changed
-cargo test                       # parser, semantic, interpreter and internal tests
+cargo test                       # parser, semantic, program and internal tests
+HULK_BLESS=1 cargo test --test programs_test   # write the expected output of tests/programs
 cargo run -- compile file.hulk   # parse and type check a program
 cargo run -- run file.hulk       # check and execute a program
 cargo run                        # compiles ./main.hulk
@@ -37,7 +38,8 @@ src/
 tests/
   parser_test.rs                parser tests
   semantic_test.rs              semantic tests (error messages, inferred types)
-  interpreter_test.rs           interpreter tests (program output, runtime errors)
+  programs_test.rs              runs tests/programs with every Backend
+  programs/                     name.hulk + name.out (output) / name.err (runtime error)
 docs/LANGUAGE.md                the HULK dialect implemented, and its decisions
 ```
 
@@ -75,6 +77,9 @@ Inference rules worth knowing before changing `type_inference.rs`:
 - Error messages are plain sentences without a final period, e.g.
   `Argument x of function f must be Number, got String`. Tests assert them
   exactly, so update `tests/semantic_test.rs` when changing one.
+- Runtime behavior is tested with programs in `tests/programs`, not with Rust
+  tests, so every backend runs the same suite. Review blessed files before
+  committing them.
 - Every semantic check gets a test, plus a test of a valid program that must
   not report it (false positives matter as much as missed errors).
 - When the specification decides something, follow it and cite the line in

@@ -28,7 +28,8 @@ fn get_line_col_from_offset(content: &str, offset: usize) -> (usize, usize) {
     (line, col)
 }
 
-fn display_error(kind: &str, message: &str, span: &Span, program_str: &str) -> String {
+/// Formats an error with its position, as the CLI shows it.
+pub fn display_error(kind: &str, message: &str, span: &Span, program_str: &str) -> String {
     let (line, col) = get_line_col_from_offset(program_str, span.start);
     format!("{} error at line {}, column {}: {}", kind, line, col, message)
 }

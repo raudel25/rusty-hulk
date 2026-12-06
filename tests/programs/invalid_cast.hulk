@@ -1,0 +1,5 @@
+type Animal { }
+type Dog inherits Animal { }
+type Cat inherits Animal { }
+
+let a: Animal = new Dog() in a as Cat;

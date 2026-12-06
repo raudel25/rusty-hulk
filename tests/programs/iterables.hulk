@@ -1,0 +1,14 @@
+type Countdown(n: Number) {
+    n = n;
+    next(): Boolean => (self.n := self.n - 1) >= 0;
+    current(): Number => self.n;
+}
+
+type Evens(min: Number, max: Number) inherits Range(min, max) {
+    current(): Number => base() * 2;
+}
+
+{
+    for (x in new Countdown(3)) print(x);
+    for (x in new Evens(0, 3)) print(x);
+};

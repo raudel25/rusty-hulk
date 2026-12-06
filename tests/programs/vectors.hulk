@@ -1,0 +1,7 @@
+let v = [1, 2, 3] in {
+    v[0] := 10;
+    print(v[0] + v[2]);
+    print(v.size());
+    print(v);
+    print([[1, 2], [3]]);
+};

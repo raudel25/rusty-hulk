@@ -1,0 +1,28 @@
+function even(n: Number): Boolean => if (n == 0) true else odd(n - 1);
+function odd(n: Number): Boolean => if (n == 0) false else even(n - 1);
+
+function sum(n: Number): Number => if (n == 0) 0 else n + sum(n - 1);
+
+function twice(x: Number): Number => x * 2;
+function apply(f: (Number) -> Number, x: Number): Number => f(x);
+
+type Adder(n: Number) {
+    n = n;
+    invoke(x: Number): Number => x + self.n;
+}
+
+{
+    // Functions can call functions declared later.
+    print(even(10));
+    print(sum(5000));
+    // Closures share the variables they capture.
+    let count = 0, inc = () => count := count + 1 in {
+        inc();
+        inc();
+        print(count);
+    };
+    print(apply(twice, 21));
+    print(apply((y: Number) => y + 1, 1));
+    // Objects with invoke are callable.
+    print(apply(new Adder(10), 5));
+};

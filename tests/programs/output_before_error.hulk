@@ -1,0 +1,5 @@
+// The output printed before an error is kept.
+let v = [1] in {
+    print(v[0]);
+    v[1];
+};

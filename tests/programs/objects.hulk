@@ -1,0 +1,51 @@
+type Animal(name: String) {
+    name = name;
+    speak(): String => "...";
+    describe(): String => self.name @@ "says" @@ self.speak();
+}
+type Dog inherits Animal { speak(): String => "woof"; }
+type Cat inherits Animal { speak(): String => "meow"; }
+
+type Point(x: Number, y: Number) {
+    x = x;
+    y = y;
+    sum(): Number => self.x + self.y;
+}
+type Point3(x: Number, y: Number, z: Number) inherits Point(x * 10, y) {
+    z = z;
+    sum(): Number => base() + self.z;
+}
+
+// base starts at the parent of the type that declares the method.
+type A { name(): String => "A"; }
+type B inherits A { name(): String => "B" @ base(); }
+type C inherits B { }
+
+// Properties are private to the type that declares them.
+type First { x = 1; getFirst(): Number => self.x; }
+type Second inherits First { x = 2; getSecond(): Number => self.x; }
+
+type Counter {
+    n = 0;
+    inc(): Number => self.n := self.n + 1;
+}
+
+type Pair(x: Number) {
+    x = x;
+    toString(): String => "Pair(" @ self.x @ ")";
+}
+type Plain { }
+
+{
+    for (a in [new Dog("Rex") as Animal, new Cat("Tom")]) print(a.describe());
+    print(new Point3(1, 2, 3).sum());
+    print(new C().name());
+    let s = new Second() in print(s.getFirst() @ s.getSecond());
+    let c = new Counter() in {
+        c.inc();
+        print(c.inc());
+    };
+    print(new Pair(1));
+    print(new Plain());
+    let p = new Plain(), q = new Plain() in print([p.equals(p), p.equals(q)]);
+};
