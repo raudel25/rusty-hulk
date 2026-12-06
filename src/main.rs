@@ -1,4 +1,6 @@
-use rusty_hulk::hulk_cli::{hulk_cil, hulk_compile, hulk_help, hulk_help_command, hulk_run, MAIN_HELP};
+use rusty_hulk::hulk_cli::{
+    hulk_cil, hulk_compile, hulk_help, hulk_help_command, hulk_run, BACKENDS, MAIN_HELP,
+};
 use std::{env, process};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -33,13 +35,31 @@ fn main() {
         }
 
         "run" => {
-            if args.len() < 3 {
-                eprintln!("Error: Path is missing");
-                eprintln!("Usage: {} run <file.hulk>", args[0]);
-                process::exit(1);
+            let mut backend = BACKENDS[0];
+            let mut path = None;
+            let mut rest = args[2..].iter();
+
+            while let Some(arg) = rest.next() {
+                match arg.as_str() {
+                    "--backend" => match rest.next() {
+                        Some(name) => backend = name,
+                        None => {
+                            eprintln!("Error: Missing backend name after --backend");
+                            eprintln!("Available backends: {}", BACKENDS.join(", "));
+                            process::exit(1);
+                        }
+                    },
+                    _ => path = Some(arg),
+                }
             }
 
-            match hulk_run(&args[2]) {
+            let Some(path) = path else {
+                eprintln!("Error: Path is missing");
+                eprintln!("Usage: {} run [--backend <name>] <file.hulk>", args[0]);
+                process::exit(1);
+            };
+
+            match hulk_run(path, backend) {
                 true => {
                     process::exit(0);
                 }

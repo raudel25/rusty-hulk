@@ -1,19 +1,24 @@
 HULK Run Command
 
 USAGE:
-    hulk run <file>
+    hulk run [--backend <name>] <file>
 
 DESCRIPTION:
-    Checks a HULK source file and, if it has no errors, compiles it to CIL
-    and runs it in the CIL virtual machine. The program's output goes to
-    stdout and runtime errors to stderr.
+    Checks a HULK source file and, if it has no errors, executes it. By
+    default it is compiled to CIL and run in the CIL virtual machine. The
+    program's output goes to stdout and runtime errors to stderr.
 
 ARGUMENTS:
     <file>    Path to the .hulk source file to run
 
+OPTIONS:
+    --backend <name>    How to execute the program:
+                          cil          compile to CIL and run it (default)
+                          interpreter  walk the AST with the interpreter
+
 EXAMPLES:
     hulk run program.hulk
-    hulk run examples/hello.hulk
+    hulk run --backend interpreter program.hulk
 
 EXIT CODES:
     0    Program executed successfully

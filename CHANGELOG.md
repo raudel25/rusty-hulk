@@ -25,6 +25,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Compilation to CIL, a three-address code after the BANNER IR of the HULK
   book, with 64-bit NaN-boxed values, and a virtual machine that runs it.
   `hulk run` uses it, and `hulk cil` prints the CIL of a program.
+- `hulk run --backend interpreter` runs a program with the interpreter instead
+  of the CIL.
 - Tree-walking interpreter: `hulk run` executes programs, reporting runtime
   errors (invalid casts, indexes out of range, stack overflow) with their
   position. The CLI runs it through the `Backend` trait, so a compiler can

@@ -6,6 +6,7 @@ USAGE:
 COMMANDS:
     compile <file>    Compile a .hulk source file
     run <file>        Compile and run a .hulk source file
+                      (--backend interpreter to use the interpreter)
     cil <file>        Print the CIL of a .hulk source file
 
 OPTIONS:

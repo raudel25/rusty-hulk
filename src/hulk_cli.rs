@@ -1,6 +1,7 @@
 use crate::hulk_ast::{Node, Span};
 use crate::hulk_backend::Backend;
 use crate::hulk_cil::CilBackend;
+use crate::hulk_interpreter::Interpreter;
 use crate::hulk_semantic_check::CheckedProgram;
 use crate::{hulk_cil, hulk_parser, hulk_semantic_check};
 
@@ -34,11 +35,17 @@ pub fn display_error(kind: &str, message: &str, span: &Span, program_str: &str) 
     format!("{} error at line {}, column {}: {}", kind, line, col, message)
 }
 
-/// The backend that executes programs: the program is compiled to CIL and
-/// run in its virtual machine. The interpreter is kept as the reference of
-/// the tests.
-fn backend() -> Box<dyn Backend> {
-    Box::new(CilBackend)
+/// The backends `hulk run` can use; the first one is the default. The CIL
+/// compiles the program and runs it in its virtual machine; the interpreter,
+/// the reference of the tests, walks the AST.
+pub const BACKENDS: [&str; 2] = ["cil", "interpreter"];
+
+fn backend(name: &str) -> Option<Box<dyn Backend>> {
+    match name {
+        "cil" => Some(Box::new(CilBackend)),
+        "interpreter" => Some(Box::new(Interpreter)),
+        _ => None,
+    }
 }
 
 pub fn hulk_compile(path: &str) -> bool {
@@ -106,11 +113,18 @@ pub fn hulk_cil(path: &str) -> bool {
     }
 }
 
-pub fn hulk_run(path: &str) -> bool {
+/// Runs a program with the backend called `backend_name`.
+pub fn hulk_run(path: &str, backend_name: &str) -> bool {
+    let Some(backend) = backend(backend_name) else {
+        eprintln!("Error: Unknown backend '{}'", backend_name);
+        eprintln!("Available backends: {}", BACKENDS.join(", "));
+        return false;
+    };
+
     let result = parse(path).and_then(|(program_str, program_ast)| {
         let checked = check(&program_str, &program_ast)?;
 
-        backend()
+        backend
             .execute(&checked, &mut std::io::stdout())
             .map_err(|error| display_error("Runtime", &error.message, &error.span, &program_str))
     });

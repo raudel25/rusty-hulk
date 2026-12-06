@@ -13,6 +13,7 @@ cargo test                       # parser, semantic, program and internal tests
 HULK_BLESS=1 cargo test --test programs_test   # write the expected output of tests/programs
 cargo run -- compile file.hulk   # parse and type check a program
 cargo run -- run file.hulk       # compile to CIL and run in the VM
+cargo run -- run --backend interpreter file.hulk   # run with the interpreter
 cargo run -- cil file.hulk       # print the CIL of a program
 ```
 
