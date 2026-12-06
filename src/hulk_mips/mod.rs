@@ -36,6 +36,7 @@ pub fn spim_available() -> bool {
         .arg("-quiet")
         .arg("-file")
         .arg("/dev/null")
+        .stdin(Stdio::null())
         .output()
         .is_ok()
 }
@@ -113,6 +114,8 @@ fn run_spim(path: &std::path::Path) -> Result<std::process::Output, String> {
         .args(SPIM_LIMITS)
         .arg("-file")
         .arg(path)
+        // Without input, SPIM can never wait for it.
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

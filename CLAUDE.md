@@ -19,17 +19,24 @@ cargo run -- mips file.hulk      # print the MIPS assembly of a program
 cargo run -- run --backend mips file.hulk          # run it with SPIM
 ```
 
-Regenerating the parser takes about 35 seconds (the generated `grammar.rs` is
-~33 MB). `[profile.dev.build-override] opt-level = 3` in `Cargo.toml` keeps it
-from taking several minutes; do not remove it.
+The AST and the parser are a separate crate of the workspace,
+`crates/hulk_syntax`, because the generated `grammar.rs` is about 40 MB of
+Rust: it is only compiled when the grammar or the AST change, never for the
+tests or the rest of the compiler. Regenerating and compiling it takes about
+20 seconds locally (much more in CI, which caches it). In `Cargo.toml`,
+`[profile.dev.build-override] opt-level = 3` keeps the generation from taking
+minutes and `debug = false` for `hulk_syntax` halves the compilation; do not
+remove them. The main crate reexports `hulk_ast` and `hulk_parser`, so they
+keep their paths (`crate::hulk_ast::Expr`).
 
 ## Layout
 
 ```
-src/
+crates/hulk_syntax/src/
   hulk_parser/grammar.lalrpop   LALRPOP grammar (LR(1)), with error recovery
   hulk_parser/helper.rs         AST builders used by the grammar
   hulk_ast/                     AST: Node, Expr, DecType, DecFunc, DecVar...
+src/
   hulk_visitor/                 NodeVisitor and ExprVisitor traits
   hulk_macros/                  macro expansion, before the semantic check
   hulk_semantic_check/

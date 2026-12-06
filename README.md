@@ -152,9 +152,8 @@ pull request (`.github/workflows/ci.yml`).
 ## Project layout
 
 ```
+crates/hulk_syntax/     the AST and the LALRPOP grammar, in their own crate
 src/
-  hulk_parser/          LALRPOP grammar, with error recovery
-  hulk_ast/             the AST
   hulk_semantic_check/  type collection, inference and checking; CheckedProgram
   hulk_backend/         the Backend trait, number formatting and shared math
   hulk_interpreter/     tree-walking interpreter

@@ -7,6 +7,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The AST and the parser are a crate of their own (`crates/hulk_syntax`), so
+  the large generated parser is only compiled when the grammar changes: the
+  CI caches it, and changing the compiler rebuilds in half the time.
 - The CIL virtual machine resolves locals, labels, functions, methods and
   attributes when it loads a program, instead of looking them up by name: it
   runs about 4 times faster.

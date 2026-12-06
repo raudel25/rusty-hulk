@@ -8,10 +8,15 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      # The generated parser is in the hulk_syntax crate, which is cached
+      # between runs and only rebuilt when the grammar or the AST change.
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-workspace-crates: true
       # The MIPS backend runs in the SPIM simulator; without it the program
       # suite skips MIPS.
       - name: Install SPIM
