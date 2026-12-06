@@ -4,9 +4,9 @@ USAGE:
     hulk run <file>
 
 DESCRIPTION:
-    Checks a HULK source file and, if it has no errors, executes it with
-    the interpreter. The program's output goes to stdout and runtime
-    errors to stderr.
+    Checks a HULK source file and, if it has no errors, compiles it to CIL
+    and runs it in the CIL virtual machine. The program's output goes to
+    stdout and runtime errors to stderr.
 
 ARGUMENTS:
     <file>    Path to the .hulk source file to run

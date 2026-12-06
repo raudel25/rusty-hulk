@@ -10,6 +10,7 @@
 //! `HULK_PROGRAM=name` runs only the programs whose name contains `name`.
 
 use rusty_hulk::hulk_backend::Backend;
+use rusty_hulk::hulk_cil::CilBackend;
 use rusty_hulk::hulk_cli::display_error;
 use rusty_hulk::hulk_interpreter::Interpreter;
 use rusty_hulk::{hulk_parser, hulk_semantic_check};
@@ -17,7 +18,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 fn backends() -> Vec<(&'static str, Box<dyn Backend>)> {
-    vec![("interpreter", Box::new(Interpreter))]
+    vec![("interpreter", Box::new(Interpreter)), ("cil", Box::new(CilBackend))]
 }
 
 struct Outcome {

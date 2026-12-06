@@ -12,7 +12,8 @@ cargo build                      # regenerates the parser if the grammar changed
 cargo test                       # parser, semantic, program and internal tests
 HULK_BLESS=1 cargo test --test programs_test   # write the expected output of tests/programs
 cargo run -- compile file.hulk   # parse and type check a program
-cargo run -- run file.hulk       # check and execute a program
+cargo run -- run file.hulk       # compile to CIL and run in the VM
+cargo run -- cil file.hulk       # print the CIL of a program
 ```
 
 Regenerating the parser takes about 35 seconds (the generated `grammar.rs` is
@@ -34,13 +35,15 @@ src/
     semantic_context/           types, functions, variable scopes, builtins
     semantic_visitor/           the visitors (see below)
   hulk_backend/                 Backend trait: executes checked programs
-  hulk_interpreter/             tree-walking interpreter, the current Backend
+  hulk_cil/                     CIL: ir, lower (CheckedProgram -> CIL), printer, vm
+  hulk_interpreter/             tree-walking interpreter, reference of the tests
   hulk_cli.rs                   CLI commands (compile, run); backend() picks the Backend
 tests/
   parser_test.rs                parser tests
   semantic_test.rs              semantic tests (error messages, inferred types)
   programs_test.rs              runs tests/programs with every Backend
   programs/                     name.hulk + name.out (output) / name.err (runtime error)
+  cil_test.rs                   snapshots of the CIL text
 docs/LANGUAGE.md                the HULK dialect implemented, and its decisions
 ```
 
@@ -83,8 +86,9 @@ Inference rules worth knowing before changing `type_inference.rs`:
   `Argument x of function f must be Number, got String`. Tests assert them
   exactly, so update `tests/semantic_test.rs` when changing one.
 - Runtime behavior is tested with programs in `tests/programs`, not with Rust
-  tests, so every backend runs the same suite. Review blessed files before
-  committing them.
+  tests, so every backend runs the same suite: the interpreter and the CIL
+  must produce the same output and errors. Review blessed files (written from
+  the interpreter) before committing them.
 - Every semantic check gets a test, plus a test of a valid program that must
   not report it (false positives matter as much as missed errors).
 - When the specification decides something, follow it and cite the line in

@@ -7,6 +7,7 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The order of the types a type conforms to is sorted, so the CIL is stable.
 - `hulk` without arguments shows the help instead of compiling `./main.hulk`.
 - The help texts are embedded in the binary, so `hulk --help` works from any
   directory.
@@ -21,6 +22,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Compilation to CIL, a three-address code after the BANNER IR of the HULK
+  book, with 64-bit NaN-boxed values, and a virtual machine that runs it.
+  `hulk run` uses it, and `hulk cil` prints the CIL of a program.
 - Tree-walking interpreter: `hulk run` executes programs, reporting runtime
   errors (invalid casts, indexes out of range, stack overflow) with their
   position. The CLI runs it through the `Backend` trait, so a compiler can

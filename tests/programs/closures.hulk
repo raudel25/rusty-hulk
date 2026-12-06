@@ -1,0 +1,44 @@
+function twice(x: Number): Number => x * 2;
+function apply(f: (Number) -> Number, x: Number): Number => f(x);
+function adder(n: Number): (Number) -> Number => (x: Number) => x + n;
+
+type Counter {
+    n = 0;
+    // A lambda inside a method sees self and its properties.
+    incrementer(): () -> Number => () => self.n := self.n + 1;
+    get(): Number => self.n;
+}
+
+type Base { greet(): String => "base"; }
+type Derived inherits Base {
+    // base inside a lambda calls the parent's method.
+    greet(): String => let f = () => base() @ "+derived" in f();
+}
+
+{
+    // Lambdas that return lambdas capture their arguments.
+    print(apply(adder(10), 5));
+    // A function used as a value.
+    print(apply(twice, 4));
+    // Nested lambdas share the same captured variable.
+    let total = 0, add = (x: Number) => {
+        let inner = () => total := total + x in inner();
+    } in {
+        add(1);
+        add(2);
+        print(total);
+    };
+    // Each iteration binds a new variable.
+    let fs = [(() => i) | i in range(0, 3)] in for (f in fs) print(f());
+    // Variables that are captured but never assigned are copied.
+    let a = 5, f = () => a * 2 in print(f());
+    let c = new Counter(), inc = c.incrementer() in {
+        inc();
+        inc();
+        print(c.get());
+    };
+    print(new Derived().greet());
+    // Hidden functions: the variable wins.
+    let twice = (x: Number) => x * 3 in print(twice(2));
+    print((x: Number) => x);
+};

@@ -1,0 +1,18 @@
+HULK CIL Command
+
+USAGE:
+    hulk cil <file>
+
+DESCRIPTION:
+    Checks a HULK source file and prints its CIL: the three-address code,
+    with .TYPES, .DATA and .CODE sections, that the program is compiled to.
+
+ARGUMENTS:
+    <file>    Path to the .hulk source file
+
+EXAMPLES:
+    hulk cil program.hulk
+
+EXIT CODES:
+    0    The CIL was printed
+    1    The program has errors

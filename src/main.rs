@@ -1,4 +1,4 @@
-use rusty_hulk::hulk_cli::{hulk_compile, hulk_help, hulk_help_command, hulk_run, MAIN_HELP};
+use rusty_hulk::hulk_cli::{hulk_cil, hulk_compile, hulk_help, hulk_help_command, hulk_run, MAIN_HELP};
 use std::{env, process};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -46,6 +46,19 @@ fn main() {
                 false => {
                     process::exit(1);
                 }
+            }
+        }
+
+        "cil" => {
+            if args.len() < 3 {
+                eprintln!("Error: Path is missing");
+                eprintln!("Usage: {} cil <file.hulk>", args[0]);
+                process::exit(1);
+            }
+
+            match hulk_cil(&args[2]) {
+                true => process::exit(0),
+                false => process::exit(1),
             }
         }
 

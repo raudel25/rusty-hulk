@@ -90,35 +90,3 @@ impl<'a> Value<'a> {
         }
     }
 }
-
-/// Integers are shown without decimals: `3`, not `3.0`.
-pub fn format_number(n: f64) -> String {
-    if n.is_finite() && n.fract() == 0.0 && n.abs() < 1e15 {
-        format!("{}", n as i64)
-    } else {
-        format!("{}", n)
-    }
-}
-
-/// Removes the quotes of a string literal and resolves its escapes.
-pub fn unescape(literal: &str) -> String {
-    let inner = &literal[1..literal.len() - 1];
-    let mut result = String::with_capacity(inner.len());
-    let mut chars = inner.chars();
-
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            result.push(c);
-            continue;
-        }
-        match chars.next() {
-            Some('n') => result.push('\n'),
-            Some('t') => result.push('\t'),
-            Some('r') => result.push('\r'),
-            Some(other) => result.push(other),
-            None => result.push('\\'),
-        }
-    }
-
-    result
-}

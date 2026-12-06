@@ -3,9 +3,8 @@ use crate::hulk_backend::RuntimeError;
 use crate::hulk_interpreter::builtins::builtin_name;
 use crate::hulk_interpreter::environment::{Frame, Scope, ScopeRef};
 use crate::hulk_interpreter::runtime_types::{dec_var_name, MethodInfo, RuntimeTypes};
-use crate::hulk_interpreter::value::{
-    format_number, unescape, Function, FunctionValue, Instance, Value, Vector,
-};
+use crate::hulk_backend::{format_number, imp_type_name, unescape};
+use crate::hulk_interpreter::value::{Function, FunctionValue, Instance, Value, Vector};
 use crate::hulk_semantic_check::CheckedProgram;
 use crate::hulk_semantic_check::builtins::{
     BASE_FUNCTION, CURRENT_FUNCTION, EQUALS_FUNCTION, E_CONSTANT, GET_INDEX_FUNCTION, HASH_FUNCTION,
@@ -816,21 +815,5 @@ fn hash(value: &Value) -> f64 {
         Value::Object(o) => Rc::as_ptr(o) as usize as f64,
         Value::Function(f) => Rc::as_ptr(f) as usize as f64,
         Value::Null => 0.0,
-    }
-}
-
-fn imp_type_name(imp_type: &ImpType) -> String {
-    match imp_type {
-        ImpType::Literal { name, .. } => name.clone(),
-        ImpType::WithVec { imp_type, .. } => format!("{}[]", imp_type_name(imp_type)),
-        ImpType::WithIter { imp_type, .. } => format!("{}*", imp_type_name(imp_type)),
-        ImpType::WithFunc {
-            args, return_type, ..
-        } => format!(
-            "({}) -> {}",
-            args.iter().map(imp_type_name).collect::<Vec<_>>().join(", "),
-            imp_type_name(return_type)
-        ),
-        ImpType::Error => "Error".to_string(),
     }
 }

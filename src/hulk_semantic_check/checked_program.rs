@@ -76,7 +76,8 @@ pub struct TypeLayout {
     pub methods: Vec<Method>,
     /// Constructor arguments, including inherited ones, and their types.
     pub constructor: Vec<(String, String)>,
-    /// The ancestors and protocols the type conforms to, itself included.
+    /// The ancestors and protocols the type conforms to, itself included,
+    /// sorted by name.
     pub conforms_to: Vec<String>,
 }
 

@@ -6,9 +6,10 @@ https://github.com/matcom/hulk; references like (L711) point to lines of that
 file. Where the specification is silent or ambiguous, the choice made here is
 marked as a **decision**.
 
-Status: the front end (parser and semantic analysis) covers the core language,
-and `hulk run` executes programs with a tree-walking interpreter (see
-[Execution](#execution)). There is no code generator yet.
+Status: the front end (parser and semantic analysis) covers the core language.
+`hulk run` compiles programs to CIL and runs them in a virtual machine (see
+[Execution](#execution) and [CIL](#cil)); there is no native code generator
+yet.
 
 ## Programs
 
@@ -342,12 +343,66 @@ receives. Besides the AST, it has:
 
 Types are referred to by name, as in the error messages.
 
+## CIL
+
+The compiler lowers programs to CIL, a three-address code after the BANNER IR
+of the HULK book (`pages/appendix-banner.qmd`), with `.TYPES`, `.DATA` and
+`.CODE` sections. `hulk cil file.hulk` prints it.
+
+```
+type Dog inherits Animal {
+    attribute Animal.name ;
+    method speak : Dog.speak ;
+    conforms Animal, Dog, Object ;
+}
+
+function Dog.speak {
+    PARAM self ;
+    LOCAL t0 ;
+    t0 = LOAD s1 ;
+    RETURN t0 ;
+}
+```
+
+**Values.** Every value is a 64-bit word, with NaN-boxing: a `Number` is an
+`f64` as is, and Booleans, pointers and the null value are encoded in the NaN
+space. The dynamic type of any word is known, so values never need to be
+boxed, and protocols and functors work with any variance.
+
+**Conventions.** Operands are locals; constants are loaded first
+(`t0 = 1`). Generated names start with `$` and members have a `.`, which HULK
+identifiers cannot contain, so they never clash with the program's names:
+
+- `T.m` is the method `m` of `T`, with `self` as its first parameter, and
+  `T.$init(self, args)` its constructor, which initializes the parent first.
+  `T.a` is the attribute `a` declared in `T`; inherited attributes come first,
+  so they keep their position.
+- `$entry` is the main expression and global functions keep their names.
+- A lambda is an object of a type `$LambdaN` with the variables it captures as
+  attributes and an `invoke` method. Captured variables that are assigned
+  somewhere live in a `$Cell`, shared by the lambda and its scope; the others
+  are copied. A function used as a value is a `$Function_f` object.
+- The runtime implements the builtins (`$sqrt`, `$concat`, `$push`...) and the
+  methods of `Object` and vectors (`Object.toString`, `Vector.size`...).
+
+**Instructions.** Besides the ones of BANNER (`ALLOCATE`, `GETATTR`,
+`SETATTR`, `PARAM`, `CALL`, `VCALL`, `IF ... GOTO`, `LABEL`, `RETURN`,
+`PRINT`, `LOAD`), the CIL has `ARRAY T[] n`, `GETINDEX`, `SETINDEX` and
+`LENGTH` for vectors, `ISTYPE` and `CAST` for `is` and `as`, `SAME` for
+identity, and `NULL`. `VCALL` dispatches on the dynamic type of its first
+parameter, by method name.
+
 ## Execution
 
 `hulk run` checks a program and then executes it with the backend chosen in
 `src/hulk_cli.rs`. The backends implement the `Backend` trait
-(`src/hulk_backend`); for now the only one is the tree-walking interpreter in
-`src/hulk_interpreter`, and a compiler will replace it.
+(`src/hulk_backend`):
+
+- `CilBackend` (`src/hulk_cil`), used by `hulk run`, compiles the program to
+  [CIL](#cil) and runs it in a virtual machine.
+- `Interpreter` (`src/hulk_interpreter`) walks the AST. It is the reference
+  of the tests: every program in `tests/programs` must behave the same with
+  both backends.
 
 Runtime behavior:
 

@@ -132,12 +132,13 @@ impl LayoutBuilder {
         let constructor = HulkType::get_new_function(t)
             .map_or(vec![], |f| signature(&f).args);
 
-        let conforms_to = self
+        let mut conforms_to: Vec<String> = self
             .all
             .iter()
             .filter(|other| HulkType::is_subtype_of(t, other))
             .map(HulkType::get_name)
             .collect();
+        conforms_to.sort();
 
         let layout = TypeLayout {
             name: name.clone(),

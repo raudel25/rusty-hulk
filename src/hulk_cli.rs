@@ -1,8 +1,8 @@
 use crate::hulk_ast::{Node, Span};
 use crate::hulk_backend::Backend;
-use crate::hulk_interpreter::Interpreter;
+use crate::hulk_cil::CilBackend;
 use crate::hulk_semantic_check::CheckedProgram;
-use crate::{hulk_parser, hulk_semantic_check};
+use crate::{hulk_cil, hulk_parser, hulk_semantic_check};
 
 fn read_file(path: &str) -> Result<String, std::io::Error> {
     std::fs::read_to_string(path)
@@ -34,10 +34,11 @@ pub fn display_error(kind: &str, message: &str, span: &Span, program_str: &str) 
     format!("{} error at line {}, column {}: {}", kind, line, col, message)
 }
 
-/// The backend that executes programs. Replacing the interpreter with a
-/// compiler only needs changing this function.
+/// The backend that executes programs: the program is compiled to CIL and
+/// run in its virtual machine. The interpreter is kept as the reference of
+/// the tests.
 fn backend() -> Box<dyn Backend> {
-    Box::new(Interpreter)
+    Box::new(CilBackend)
 }
 
 pub fn hulk_compile(path: &str) -> bool {
@@ -88,6 +89,23 @@ fn check<'a>(program_str: &str, program_ast: &'a Vec<Node>) -> Result<CheckedPro
         })
 }
 
+/// Prints the CIL of a program.
+pub fn hulk_cil(path: &str) -> bool {
+    let result = parse(path).and_then(|(program_str, program_ast)| {
+        let checked = check(&program_str, &program_ast)?;
+        print!("{}", hulk_cil::lower(&checked));
+        Ok(())
+    });
+
+    match result {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("{}", e);
+            false
+        }
+    }
+}
+
 pub fn hulk_run(path: &str) -> bool {
     let result = parse(path).and_then(|(program_str, program_ast)| {
         let checked = check(&program_str, &program_ast)?;
@@ -117,6 +135,7 @@ pub fn hulk_help_command(command: &str) -> bool {
     let content = match command {
         "compile" => include_str!("../help/compile.txt"),
         "run" => include_str!("../help/run.txt"),
+        "cil" => include_str!("../help/cil.txt"),
         _ => {
             eprintln!("Unknown command: {}", command);
             eprintln!("Use 'hulk --help' to see all available commands");
