@@ -26,8 +26,8 @@ The AST and the parser are a separate crate of the workspace,
 Rust: it is only compiled when the grammar or the AST change, never for the
 tests or the rest of the compiler. Regenerating and compiling it takes about
 20 seconds locally (much more in CI, which caches it). In `Cargo.toml`,
-`[profile.dev.build-override] opt-level = 3` keeps the generation from taking
-minutes and `debug = false` for `hulk_syntax` halves the compilation; do not
+`opt-level = 3` in the `build-override` of the dev and release profiles keeps
+the generation from taking minutes and `debug = false` for `hulk_syntax` halves the compilation; do not
 remove them. The main crate reexports `hulk_ast` and `hulk_parser`, so they
 keep their paths (`crate::hulk_ast::Expr`).
 
