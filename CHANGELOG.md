@@ -41,6 +41,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Releases on GitHub with the `hulk` binary for Linux (x86-64) and macOS
+  (Apple Silicon), published from `main` by `scripts/release.sh`.
 - Native backends: ARM64 (Apple Silicon) and x86-64 (Linux, and macOS through
   Rosetta), generated from the CIL and linked with a runtime in C.
   `hulk build` makes an executable, `hulk asm` prints its assembly and

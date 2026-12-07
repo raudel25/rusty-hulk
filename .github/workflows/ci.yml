@@ -1,12 +1,23 @@
+# Build and tests on Linux and macOS: on every push (except main, whose pushes
+# run the release workflow, which calls this one) and on every pull request.
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches-ignore: [main]
   pull_request:
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
   test:
+    name: Test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -36,6 +47,6 @@ jobs:
           brew install spim
           sudo softwareupdate --install-rosetta --agree-to-license || true
       - name: Build
-        run: cargo build --verbose
+        run: cargo build --locked --verbose
       - name: Test
-        run: cargo test --verbose
+        run: cargo test --locked --verbose

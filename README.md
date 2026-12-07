@@ -48,7 +48,12 @@ with a garbage collector.
 
 ## Getting started
 
-You need [Rust](https://www.rust-lang.org/tools/install) and a C compiler
+Each [release](../../releases) has the `hulk` binary for Linux (x86-64) and
+macOS (Apple Silicon): unpack it and put `hulk` in your `PATH`. The native
+backends need a C compiler (`cc`); without it, `hulk run` uses the CIL
+virtual machine.
+
+To build it from source, you need [Rust](https://www.rust-lang.org/tools/install) and a C compiler
 (`cc`), which the native backends use. The MIPS backend also needs the SPIM
 simulator:
 
@@ -181,6 +186,19 @@ CHANGELOG.md            what changed
 with references to the official specification and every decision where the
 specification is silent, plus the design of CIL, the MIPS backend and the
 garbage collector.
+
+## Development
+
+- `develop` is the working branch and `main` holds the released versions.
+- GitHub Actions builds and tests every push and pull request on Linux and
+  macOS.
+- A push to `main` publishes the release: the version in `Cargo.toml` becomes
+  the tag `vX.Y.Z`, with the `hulk` binary for Linux and macOS and the notes
+  of that version from the changelog.
+- Releases are made with `scripts/release.sh <major|minor|patch|X.Y.Z>
+  [--dry-run]` from `develop` (or the `/release` skill in Claude Code).
+  Changes are recorded in the `[Unreleased]` section of `CHANGELOG.md` as
+  they land.
 
 ## License
 
