@@ -7,9 +7,10 @@ file. Where the specification is silent or ambiguous, the choice made here is
 marked as a **decision**.
 
 Status: the front end (parser and semantic analysis) covers the core language.
-`hulk run` compiles programs to CIL and runs them in a virtual machine,
-`hulk run --backend mips` compiles them to MIPS32 assembly for SPIM, and
-`hulk build` compiles them to native ARM64 or x86-64 executables (see
+`hulk run` compiles programs to native ARM64 or x86-64 code (or, where it
+cannot, to CIL run in a virtual machine), `hulk run --backend mips` compiles
+them to MIPS32 assembly for SPIM, and `hulk build` compiles them to native
+executables (see
 [Execution](#execution), [CIL](#cil), [MIPS](#mips) and
 [Native code](#native-code)).
 
@@ -538,7 +539,10 @@ turns it into the usual runtime error.
 generated from the optimized [CIL](#cil): **ARM64** (Apple Silicon, Mach-O)
 and **x86-64** (Linux with ELF, and macOS with Mach-O, which Apple Silicon
 runs through Rosetta). `hulk run --backend arm64` or `--backend x86-64` builds
-and runs a program.
+and runs a program. `hulk run` keeps the executable in the temporary
+directory, named by the hash of its assembly, and reuses it while the program
+does not change: macOS checks every new executable the first time it runs,
+which takes about half a second.
 
 **Runtime in C.** The code of the program is linked with `runtime.c`
 (`src/hulk_native/`), the same for both architectures: memory and the garbage
@@ -605,12 +609,15 @@ have a **mark-sweep** garbage collector:
 `src/hulk_cli.rs`. The backends implement the `Backend` trait
 (`src/hulk_backend`):
 
-- `CilBackend` (`src/hulk_cil`), used by `hulk run`, compiles the program to
-  [CIL](#cil) and runs it in a virtual machine.
+- `CilBackend` (`src/hulk_cil`) compiles the program to [CIL](#cil) and runs
+  it in a virtual machine.
 - `MipsBackend` (`src/hulk_mips`) compiles the CIL to [MIPS](#mips) assembly
   and runs it with SPIM.
 - `NativeBackend` (`src/hulk_native`) compiles the CIL to
-  [native code](#native-code) for ARM64 or x86-64 and runs it.
+  [native code](#native-code) for ARM64 or x86-64 and runs it. It is the
+  default of `hulk run` (`--backend native`), for the architecture of the
+  machine; on a machine without a native target or without `cc`, `hulk run`
+  uses the `CilBackend` instead.
 - `Interpreter` (`src/hulk_interpreter`) walks the AST. It is the reference
   of the tests: every program in `tests/programs` must behave the same with
   every backend.

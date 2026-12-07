@@ -5,15 +5,20 @@ USAGE:
 
 DESCRIPTION:
     Checks a HULK source file and, if it has no errors, executes it. By
-    default it is compiled to CIL and run in the CIL virtual machine. The
-    program's output goes to stdout and runtime errors to stderr.
+    default it is compiled to native code for this machine (ARM64 or x86-64),
+    or, if the machine has no native target or no C compiler (cc), to CIL,
+    run in the CIL virtual machine. The program's output goes to stdout and
+    runtime errors to stderr.
 
 ARGUMENTS:
     <file>    Path to the .hulk source file to run
 
 OPTIONS:
     --backend <name>    How to execute the program:
-                          cil          compile to CIL and run it (default)
+                          native       compile to native code for this
+                                       machine, or to CIL if it cannot
+                                       (default)
+                          cil          compile to CIL and run it
                           interpreter  walk the AST with the interpreter
                           mips         compile to MIPS and run it with spim
                           arm64        compile to native ARM64 (Apple Silicon)
@@ -22,6 +27,7 @@ OPTIONS:
 
 EXAMPLES:
     hulk run program.hulk
+    hulk run --backend cil program.hulk
     hulk run --backend interpreter program.hulk
 
 EXIT CODES:

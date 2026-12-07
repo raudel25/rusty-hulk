@@ -5,15 +5,16 @@
 A compiler for [HULK](https://github.com/matcom/hulk), the teaching language
 of MatCom (University of Havana), written in Rust. It follows the path of the
 HULK book: from source to a type-checked program, to CIL (the book's BANNER
-three-address code), to MIPS32 assembly, with a garbage collector.
+three-address code), to MIPS32 assembly and native ARM64 and x86-64 code,
+with a garbage collector.
 
 ```
              parser            semantic check            lowering            code generation
- .hulk  ─────────────▶  AST  ─────────────────▶ checked ──────────▶  CIL  ─────────────────▶ MIPS32
-                                 (inference)    program                │                      │
-                                                   │                   ▼                      ▼
-                                                   ▼               CIL virtual           SPIM simulator
-                                              interpreter          machine (default)     (--backend mips)
+ .hulk  ─────────────▶  AST  ─────────────────▶ checked ──────────▶  CIL  ─────────────────▶ MIPS32 (SPIM)
+                                 (inference)    program                │   ─────────────────▶ ARM64 / x86-64
+                                                   │                   ▼                      (default)
+                                                   ▼               CIL virtual
+                                              interpreter          machine
 ```
 
 ## Features
@@ -33,9 +34,10 @@ three-address code), to MIPS32 assembly, with a garbage collector.
   and the position of runtime errors:
   - a tree-walking **interpreter**, the reference of the tests;
   - **CIL**, a three-address code with `.TYPES`, `.DATA` and `.CODE`, run in a
-    virtual machine (the default);
+    virtual machine (the default when there is no native target or no `cc`);
   - **MIPS32** assembly with a hand-written runtime, run with SPIM;
-  - native **ARM64** and **x86-64** executables, linked with a runtime in C:
+  - native **ARM64** and **x86-64** executables, linked with a runtime in C
+    (the default, for the architecture of the machine):
     `hulk build program.hulk && ./program`.
 - **64-bit NaN-boxed values** in CIL and MIPS: numbers are plain doubles, and
   booleans, pointers and `null` live in the NaN space.
@@ -71,7 +73,8 @@ cargo install --path .
 
 ```sh
 hulk compile program.hulk                        # check a program
-hulk run program.hulk                            # run it (CIL)
+hulk run program.hulk                            # run it (native code)
+hulk run --backend cil program.hulk              # in the CIL virtual machine
 hulk run --backend interpreter program.hulk      # with the interpreter
 hulk run --backend mips program.hulk             # compiled to MIPS, with SPIM
 hulk cil program.hulk                            # print its CIL

@@ -128,14 +128,20 @@ impl NativeBackend {
     /// Compiles a program into an executable at `path`. With its source, the
     /// executable reports its runtime errors by line and column.
     pub fn build(&self, program: &CheckedProgram, source: Option<&str>, path: &Path) -> Result<(), String> {
+        self.link(&self.generate(program, source), path)
+    }
+
+    /// Assembles `assembly` and links it with the runtime into an executable
+    /// at `path`.
+    fn link(&self, assembly: &str, path: &Path) -> Result<(), String> {
         static BUILDS: AtomicUsize = AtomicUsize::new(0);
+        let source = assembly;
         let assembly = std::env::temp_dir().join(format!(
-            "rusty-hulk-{}-{}.s",
+            "rusty-hulk-native-{}-{}.s",
             std::process::id(),
             BUILDS.fetch_add(1, Ordering::Relaxed)
         ));
-        std::fs::write(&assembly, self.generate(program, source))
-            .map_err(|e| format!("Cannot write the assembly: {}", e))?;
+        std::fs::write(&assembly, source).map_err(|e| format!("Cannot write the assembly: {}", e))?;
 
         let runtime = self.runtime()?;
         let output = Command::new("cc")
@@ -201,16 +207,30 @@ impl Backend for NativeBackend {
         static RUNS: AtomicUsize = AtomicUsize::new(0);
         let failure = |message: String| RuntimeError::new(message, Span::default());
 
-        let executable = std::env::temp_dir().join(format!(
-            "rusty-hulk-{}-{}",
-            std::process::id(),
-            RUNS.fetch_add(1, Ordering::Relaxed)
-        ));
-        self.build(program, None, &executable).map_err(failure)?;
+        // The executable is kept in the temporary directory, named by the
+        // hash of its assembly and runtime: macOS checks every new executable
+        // the first time it runs, which takes about half a second, so running
+        // the same program again reuses it.
+        let assembly = self.generate(program, None);
+        let mut hasher = DefaultHasher::new();
+        assembly.hash(&mut hasher);
+        RUNTIME.hash(&mut hasher);
+        self.target.name().hash(&mut hasher);
+        let dir = std::env::temp_dir();
+        let executable = dir.join(format!("rusty-hulk-program-{:x}", hasher.finish()));
+        if !executable.exists() {
+            // Linked to a unique name and renamed, like the runtime.
+            let partial = dir.join(format!(
+                "rusty-hulk-native-{}-{}",
+                std::process::id(),
+                RUNS.fetch_add(1, Ordering::Relaxed)
+            ));
+            self.link(&assembly, &partial).map_err(failure)?;
+            std::fs::rename(&partial, &executable)
+                .map_err(|e| failure(format!("Cannot save the executable: {}", e)))?;
+        }
 
-        let output = run_with_time_limit(Command::new(&executable), "the program");
-        let _ = std::fs::remove_file(&executable);
-        let output = output.map_err(failure)?;
+        let output = run_with_time_limit(Command::new(&executable), "the program").map_err(failure)?;
         forward_output(&output, "the program", out)
     }
 }

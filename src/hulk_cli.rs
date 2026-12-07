@@ -83,14 +83,19 @@ fn source_context(source: &str, span: &Span) -> String {
     )
 }
 
-/// The backends `hulk run` can use; the first one is the default. The CIL
-/// compiles the program and runs it in its virtual machine; the interpreter,
-/// the reference of the tests, walks the AST; MIPS compiles it to assembly
-/// and runs it with SPIM.
-pub const BACKENDS: [&str; 5] = ["cil", "interpreter", "mips", "arm64", "x86-64"];
+/// The backends `hulk run` can use; the first one is the default. Native
+/// compiles the program for this machine, or falls back to the CIL when it
+/// cannot; the CIL compiles it and runs it in its virtual machine; the
+/// interpreter, the reference of the tests, walks the AST; MIPS compiles it
+/// to assembly and runs it with SPIM.
+pub const BACKENDS: [&str; 6] = ["native", "cil", "interpreter", "mips", "arm64", "x86-64"];
 
 fn backend(name: &str) -> Option<Box<dyn Backend>> {
     match name {
+        "native" => match Target::host().filter(|target| target.available()) {
+            Some(target) => Some(Box::new(NativeBackend::new(target))),
+            None => Some(Box::new(CilBackend::default())),
+        },
         "cil" => Some(Box::new(CilBackend::default())),
         "interpreter" => Some(Box::new(Interpreter)),
         "mips" => Some(Box::new(MipsBackend::default())),

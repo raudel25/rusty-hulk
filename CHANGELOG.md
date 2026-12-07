@@ -7,6 +7,12 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `hulk run` compiles to native code for the machine by default
+  (`--backend native`), and falls back to the CIL virtual machine where there
+  is no native target or no `cc`; `--backend cil` keeps the virtual machine.
+  The executable is reused while the program does not change, since macOS
+  takes about half a second to check a new one the first time it runs.
+
 - The AST and the parser are a crate of their own (`crates/hulk_syntax`), so
   the large generated parser is only compiled when the grammar changes: the
   CI caches it, and changing the compiler rebuilds in half the time.
