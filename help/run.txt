@@ -16,6 +16,9 @@ OPTIONS:
                           cil          compile to CIL and run it (default)
                           interpreter  walk the AST with the interpreter
                           mips         compile to MIPS and run it with spim
+                          arm64        compile to native ARM64 (Apple Silicon)
+                          x86-64       compile to native x86-64 (Linux, or
+                                       macOS through Rosetta)
 
 EXAMPLES:
     hulk run program.hulk

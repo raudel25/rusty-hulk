@@ -6,9 +6,11 @@ USAGE:
 COMMANDS:
     compile <file>    Compile a .hulk source file
     run <file>        Compile and run a .hulk source file
-                      (--backend interpreter|mips to choose how)
+                      (--backend interpreter|mips|arm64|x86-64 to choose how)
     cil <file>        Print the CIL of a .hulk source file
     mips <file>       Print the MIPS assembly of a .hulk source file
+    build <file>      Compile a .hulk source file into a native executable
+    asm <file>        Print the native assembly of a .hulk source file
 
 OPTIONS:
     -h, --help        Show this help message

@@ -29,12 +29,14 @@ three-address code), to MIPS32 assembly, with a garbage collector.
   matching with `match`.
 - **Type inference** of variables, arguments, return types and properties,
   with clear error messages and their position.
-- **Three backends** that behave exactly alike, down to the digits they print
+- **Five backends** that behave exactly alike, down to the digits they print
   and the position of runtime errors:
   - a tree-walking **interpreter**, the reference of the tests;
   - **CIL**, a three-address code with `.TYPES`, `.DATA` and `.CODE`, run in a
     virtual machine (the default);
-  - **MIPS32** assembly with a hand-written runtime, run with SPIM.
+  - **MIPS32** assembly with a hand-written runtime, run with SPIM;
+  - native **ARM64** and **x86-64** executables, linked with a runtime in C:
+    `hulk build program.hulk && ./program`.
 - **64-bit NaN-boxed values** in CIL and MIPS: numbers are plain doubles, and
   booleans, pointers and `null` live in the NaN space.
 - **An optimizer on the CIL**: copy propagation, constant folding and dead
@@ -44,8 +46,9 @@ three-address code), to MIPS32 assembly, with a garbage collector.
 
 ## Getting started
 
-You need [Rust](https://www.rust-lang.org/tools/install). The MIPS backend
-also needs the SPIM simulator:
+You need [Rust](https://www.rust-lang.org/tools/install) and a C compiler
+(`cc`), which the native backends use. The MIPS backend also needs the SPIM
+simulator:
 
 ```sh
 brew install spim        # macOS; on Linux, your package manager's spim
@@ -73,6 +76,8 @@ hulk run --backend interpreter program.hulk      # with the interpreter
 hulk run --backend mips program.hulk             # compiled to MIPS, with SPIM
 hulk cil program.hulk                            # print its CIL
 hulk mips program.hulk > program.s               # print its MIPS assembly
+hulk build program.hulk && ./program             # native executable
+hulk asm program.hulk                            # print its native assembly
 hulk --help run                                  # help of a command
 ```
 
@@ -146,8 +151,9 @@ function Dog.speak {
 - `tests/cil_test.rs`: the format of the CIL; `tests/mips_test.rs`: the MIPS
   collector frees memory.
 
-GitHub Actions runs all of them, with SPIM, on every push to `main` and every
-pull request (`.github/workflows/ci.yml`).
+GitHub Actions runs all of them on every push to `main` and every pull
+request (`.github/workflows/ci.yml`), on Linux (x86-64 and MIPS) and on macOS
+with Apple Silicon (ARM64, x86-64 through Rosetta and MIPS).
 
 ## Project layout
 
@@ -159,6 +165,7 @@ src/
   hulk_interpreter/     tree-walking interpreter
   hulk_cil/             CIL: lowering, optimizer, printer and virtual machine
   hulk_mips/            MIPS32 code generation and its runtime (runtime.s)
+  hulk_native/          ARM64 and x86-64 code generation and its runtime (runtime.c)
   hulk_cli.rs           the commands
 docs/LANGUAGE.md        the HULK dialect implemented, CIL, MIPS and memory
 CLAUDE.md               notes for working on the code

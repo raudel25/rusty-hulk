@@ -196,14 +196,14 @@ impl<'p> Generator<'p> {
             writeln!(d, "        .word hm_{}", id).unwrap();
         }
         for (name, id) in &methods {
-            writeln!(d, "hm_{}:   .asciiz {}", id, asciiz(name)).unwrap();
+            writeln!(d, "hm_{}:   {}", id, string_directive(name)).unwrap();
         }
 
         // Type names, for the errors of CAST.
         let mut types: Vec<(&String, &usize)> = self.type_ids.iter().collect();
         types.sort_by_key(|(_, id)| **id);
         for (name, id) in &types {
-            writeln!(d, "htn_{}:  .asciiz {}", id, asciiz(name)).unwrap();
+            writeln!(d, "htn_{}:  {}", id, string_directive(name)).unwrap();
         }
         writeln!(d, "        .align 2").unwrap();
 
@@ -216,7 +216,7 @@ impl<'p> Generator<'p> {
             writeln!(d, "        .align 3").unwrap();
             writeln!(d, "{}:", data_label(label)).unwrap();
             writeln!(d, "        .word ht_String, {}", value.len()).unwrap();
-            writeln!(d, "        .asciiz {}", asciiz(value)).unwrap();
+            writeln!(d, "        {}", string_directive(value)).unwrap();
         }
     }
 
@@ -258,7 +258,7 @@ impl<'p> Generator<'p> {
         writeln!(d, "        .word {}_name, {}, {}, {}_conforms, {}", label, kind, t.attributes.len(), label, id).unwrap();
         writeln!(d, "        .word {}", vtable.join(", ")).unwrap();
         writeln!(d, "{}_conforms: .word {}", label, conforms.join(", ")).unwrap();
-        writeln!(d, "{}_name: .asciiz {}", label, asciiz(&display)).unwrap();
+        writeln!(d, "{}_name: {}", label, string_directive(&display)).unwrap();
         writeln!(d, "        .align 2").unwrap();
     }
 
@@ -579,6 +579,17 @@ fn emit_span(t: &mut String, start: usize, end: usize) {
     writeln!(t, "        sw $t9, rt_span_start").unwrap();
     writeln!(t, "        li $t9, {}", end).unwrap();
     writeln!(t, "        sw $t9, rt_span_end").unwrap();
+}
+
+/// The directive for a string and its final zero: `.asciiz` when it is
+/// printable ASCII, and `.byte` otherwise, since old versions of SPIM do not
+/// read other bytes inside strings.
+fn string_directive(s: &str) -> String {
+    if s.bytes().all(|b| (0x20..=0x7e).contains(&b) || b == b'\n' || b == b'\t' || b == b'\r') {
+        return format!(".asciiz {}", asciiz(s));
+    }
+    let bytes: Vec<String> = s.bytes().chain(std::iter::once(0)).map(|b| b.to_string()).collect();
+    format!(".byte {}", bytes.join(", "))
 }
 
 /// A string literal for `.asciiz`, with the escapes SPIM understands.

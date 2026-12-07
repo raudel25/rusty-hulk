@@ -7,9 +7,11 @@ file. Where the specification is silent or ambiguous, the choice made here is
 marked as a **decision**.
 
 Status: the front end (parser and semantic analysis) covers the core language.
-`hulk run` compiles programs to CIL and runs them in a virtual machine, and
-`hulk run --backend mips` compiles them to MIPS32 assembly for SPIM (see
-[Execution](#execution), [CIL](#cil) and [MIPS](#mips)).
+`hulk run` compiles programs to CIL and runs them in a virtual machine,
+`hulk run --backend mips` compiles them to MIPS32 assembly for SPIM, and
+`hulk build` compiles them to native ARM64 or x86-64 executables (see
+[Execution](#execution), [CIL](#cil), [MIPS](#mips) and
+[Native code](#native-code)).
 
 ## Programs
 
@@ -529,6 +531,42 @@ result is returned in `$v0` (low) and `$v1` (high).
 the runtime prints `@@HULK_ERROR@@ <start> <end> <message>` and the backend
 turns it into the usual runtime error.
 
+## Native code
+
+`hulk build file.hulk` compiles a program into a native executable, and
+`hulk asm file.hulk` prints its assembly. There are two targets, both
+generated from the optimized [CIL](#cil): **ARM64** (Apple Silicon, Mach-O)
+and **x86-64** (Linux with ELF, and macOS with Mach-O, which Apple Silicon
+runs through Rosetta). `hulk run --backend arm64` or `--backend x86-64` builds
+and runs a program.
+
+**Runtime in C.** The code of the program is linked with `runtime.c`
+(`src/hulk_native/`), the same for both architectures: memory and the garbage
+collector, strings, the format of numbers, the math, the dispatch and the
+errors. It is compiled with `-ffp-contract=off`, so the C compiler never fuses
+a multiplication and an addition: with the algorithms of
+`src/hulk_backend/math.rs`, the numbers are the same bits as in every other
+backend.
+
+**Values.** A 64-bit word in one register, with the NaN-boxing of the CIL:
+Numbers in the floating point registers, and the tags in the high 16 bits.
+Objects are `[descriptor | attributes]`, with an attribute at a fixed offset.
+
+**Calls.** HULK functions use their own convention: every argument is pushed
+in 16 bytes (the word and zero padding), so the stack stays 16-aligned as both
+architectures require; argument `i` of `n` is at `fp + 16 + 16 (n - 1 - i)`;
+locals have fixed offsets below the frame pointer and are zeroed when the
+function starts; the result is in `x0` or `rax`. The runtime is called with
+the C ABI of the platform. The natives of the CIL get **thunks** that move
+their arguments from the stack to registers, and the runtime calls HULK code
+(`toString`) through a trampoline. The generated code only uses registers the
+caller saves, so C can call it.
+
+**Errors.** Before an instruction that can fail, the code stores its span. In
+a built executable, the runtime reports the error with its line and column on
+stderr and exits with 1; run by a backend, it marks it for the backend, like
+the MIPS runtime.
+
 ## Memory
 
 The interpreter uses Rust's reference counting (`Rc`): a value is freed as
@@ -536,8 +574,8 @@ soon as nothing refers to it, but values that refer to each other in a cycle
 (a lambda stored in the scope it captures, two objects that point to each
 other) are never freed.
 
-The CIL virtual machine and the MIPS runtime have a **mark-sweep** garbage
-collector:
+The CIL virtual machine, the MIPS runtime and the C runtime of native code
+have a **mark-sweep** garbage collector:
 
 - **Roots.** In the virtual machine, the locals and pending arguments of
   every call in progress, kept in a stack of frames, and the string
@@ -571,6 +609,8 @@ collector:
   [CIL](#cil) and runs it in a virtual machine.
 - `MipsBackend` (`src/hulk_mips`) compiles the CIL to [MIPS](#mips) assembly
   and runs it with SPIM.
+- `NativeBackend` (`src/hulk_native`) compiles the CIL to
+  [native code](#native-code) for ARM64 or x86-64 and runs it.
 - `Interpreter` (`src/hulk_interpreter`) walks the AST. It is the reference
   of the tests: every program in `tests/programs` must behave the same with
   every backend.

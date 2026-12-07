@@ -1,0 +1,21 @@
+HULK Asm Command
+
+USAGE:
+    hulk asm [--target arm64|x86-64] <file>
+
+DESCRIPTION:
+    Checks a HULK source file and prints the native assembly it is compiled
+    to, for this machine or the given target. `hulk build` links it with the
+    runtime into an executable.
+
+ARGUMENTS:
+    <file>               Path to the .hulk source file
+    --target <target>    arm64 (Apple Silicon) or x86-64
+
+EXAMPLES:
+    hulk asm program.hulk
+    hulk asm --target x86-64 program.hulk
+
+EXIT CODES:
+    0    The assembly was printed
+    1    The program has errors

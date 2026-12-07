@@ -1,4 +1,5 @@
 use crate::hulk_ast::{Node, Span};
+use std::path::{Path, PathBuf};
 use crate::hulk_backend::Backend;
 use crate::hulk_cil::CilBackend;
 use crate::hulk_interpreter::Interpreter;
@@ -181,6 +182,55 @@ pub fn hulk_mips(path: &str) -> bool {
     }
 }
 
+/// The native target called `name` (`arm64` or `x86-64`), or the machine's.
+fn native_target(name: Option<&str>) -> Result<Target, String> {
+    match name {
+        Some("arm64") => Ok(Target::Arm64MacOs),
+        Some("x86-64") => Target::x86_64().ok_or_else(|| "x86-64 is not supported on this system".to_string()),
+        Some(other) => Err(format!("Unknown target '{}'. Available targets: arm64, x86-64", other)),
+        None => Target::host().ok_or_else(|| "This machine has no native target".to_string()),
+    }
+}
+
+/// Compiles a program into a native executable at `output`, or the name of
+/// the file without its extension.
+pub fn hulk_build(path: &str, output: Option<&str>) -> bool {
+    let result = native_target(None).and_then(|target| {
+        let (program_str, program_ast) = parse(path)?;
+        let checked = check(&program_str, &program_ast)?;
+        let output = output.map(PathBuf::from).unwrap_or_else(|| Path::new(path).with_extension(""));
+        NativeBackend::new(target).build(&checked, Some(&program_str), &output)?;
+        println!("Built {}", output.display());
+        Ok(())
+    });
+
+    match result {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("{}", e);
+            false
+        }
+    }
+}
+
+/// Prints the native assembly of a program for `target`, or the machine's.
+pub fn hulk_asm(path: &str, target: Option<&str>) -> bool {
+    let result = native_target(target).and_then(|target| {
+        let (program_str, program_ast) = parse(path)?;
+        let checked = check(&program_str, &program_ast)?;
+        print!("{}", NativeBackend::new(target).generate(&checked, Some(&program_str)));
+        Ok(())
+    });
+
+    match result {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("{}", e);
+            false
+        }
+    }
+}
+
 /// Runs a program with the backend called `backend_name`.
 pub fn hulk_run(path: &str, backend_name: &str) -> bool {
     let Some(backend) = backend(backend_name) else {
@@ -219,6 +269,8 @@ pub fn hulk_help_command(command: &str) -> bool {
         "run" => include_str!("../help/run.txt"),
         "cil" => include_str!("../help/cil.txt"),
         "mips" => include_str!("../help/mips.txt"),
+        "build" => include_str!("../help/build.txt"),
+        "asm" => include_str!("../help/asm.txt"),
         _ => {
             eprintln!("Unknown command: {}", command);
             eprintln!("Use 'hulk --help' to see all available commands");

@@ -12,6 +12,7 @@
 
 #include <math.h>
 #include <setjmp.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -117,22 +118,45 @@ static uint64_t kind_of(Word w) { return is_pointer(w) ? type_of(w)->kind : KIND
 
 // ---------------------------------------------------------------- errors
 
-static void error_begin(void) {
-    fflush(stdout);
-    printf("@@HULK_ERROR@@ %llu %llu ", (unsigned long long)rt_span[0], (unsigned long long)rt_span[1]);
-}
+// The source of the program, when the executable was built with
+// `hulk build`: errors are then shown with their line and column. Without it
+// (when a backend runs the program), they are marked for the backend.
+extern const char *rt_source;
 
-static void error_end(void) {
-    printf("\n");
+// Reports a runtime error at the span of the instruction that failed and
+// ends the program.
+static void fail(const char *format, ...) __attribute__((noreturn, format(printf, 1, 2)));
+
+static void fail(const char *format, ...) {
+    char message[512];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(message, sizeof message, format, args);
+    va_end(args);
+
     fflush(stdout);
+    if (rt_source) {
+        // Lines and columns count characters, like the compiler.
+        uint64_t line = 1, column = 1;
+        for (uint64_t i = 0; rt_source[i] && i < rt_span[0]; i++) {
+            if (rt_source[i] == '\n') {
+                line++;
+                column = 1;
+            } else if (((uint8_t)rt_source[i] & 0xC0) != 0x80) {
+                column++;
+            }
+        }
+        fprintf(stderr, "Runtime error at line %llu, column %llu: %s\n", (unsigned long long)line,
+                (unsigned long long)column, message);
+    } else {
+        printf("@@HULK_ERROR@@ %llu %llu %s\n", (unsigned long long)rt_span[0],
+               (unsigned long long)rt_span[1], message);
+        fflush(stdout);
+    }
     exit(1);
 }
 
-static void error(const char *message) {
-    error_begin();
-    printf("%s", message);
-    error_end();
-}
+static void error(const char *message) { fail("%s", message); }
 
 static const char *type_name(Word w) {
     if (is_null(w)) return "Null";
@@ -145,16 +169,12 @@ void rt_stack_overflow(void) { error("Stack overflow"); }
 
 void rt_not_number(Word w) {
     if (is_null(w)) null_error();
-    error_begin();
-    printf("Expected Number, got %s", type_name(w));
-    error_end();
+    fail("Expected Number, got %s", type_name(w));
 }
 
 void rt_not_boolean(Word w) {
     if (is_null(w)) null_error();
-    error_begin();
-    printf("Expected Boolean, got %s", type_name(w));
-    error_end();
+    fail("Expected Boolean, got %s", type_name(w));
 }
 
 // ---------------------------------------------------------------- memory
@@ -585,9 +605,7 @@ void *rt_dispatch(Word receiver, uint64_t method) {
     if (is_null(receiver) && method > 2) null_error();
     void *code = type_of(receiver)->vtable[method];
     if (!code) {
-        error_begin();
-        printf("Method %s is not defined in %s", rt_method_names[method], type_name(receiver));
-        error_end();
+        fail("Method %s is not defined in %s", rt_method_names[method], type_name(receiver));
     }
     return code;
 }
@@ -616,9 +634,7 @@ uint64_t rt_conforms(Word w, int64_t target) {
 
 void rt_cast(Word w, int64_t target, const char *target_name) {
     if (rt_conforms(w, target)) return;
-    error_begin();
-    printf("Cannot cast %s to %s", type_name(w), target_name);
-    error_end();
+    fail("Cannot cast %s to %s", type_name(w), target_name);
 }
 
 static String *to_string(Word w);
@@ -664,9 +680,7 @@ void rt_print(Word w) {
 static Vector *vector_of(Word w) {
     if (is_pointer(w) && kind_of(w) == KIND_VECTOR) return word_pointer(w);
     if (is_null(w)) null_error();
-    error_begin();
-    printf("Cannot index %s", type_name(w));
-    error_end();
+    fail("Cannot index %s", type_name(w));
     return NULL;
 }
 
@@ -677,15 +691,11 @@ Word *rt_index(Word vector, Word index) {
     double n = word_number(index);
     if (!is_integer(n)) {
         String *text = format_number(n);
-        error_begin();
-        printf("Index must be an integer, got %s", text->bytes);
-        error_end();
+        fail("Index must be an integer, got %s", text->bytes);
     }
     if (n < 0 || n >= (double)v->length) {
         String *text = format_number(n);
-        error_begin();
-        printf("Index %s out of range for vector of size %llu", text->bytes, (unsigned long long)v->length);
-        error_end();
+        fail("Index %s out of range for vector of size %llu", text->bytes, (unsigned long long)v->length);
     }
     return &v->items[(uint64_t)n];
 }
@@ -823,7 +833,8 @@ int main(void) {
     threshold = min_threshold;
     rand_seed = (uint64_t)time(NULL) | 1;
 
-    printf("@@HULK_START@@");
+    // Where the output of the program starts, for the backend.
+    if (!rt_source) printf("@@HULK_START@@");
     h__Sentry();
     fflush(stdout);
     return 0;

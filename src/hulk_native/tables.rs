@@ -36,6 +36,17 @@ pub const NATIVES: [(&str, &str, usize); 18] = [
     (natives::PUSH, "rt_native_push", 2),
 ];
 
+/// Options of the generated program.
+pub struct Options<'s> {
+    /// Bytes of the arena of the heap.
+    pub heap_size: usize,
+    /// Collect at every safepoint after an allocation.
+    pub gc_stress: bool,
+    /// The source of the program, to report errors by line and column in an
+    /// executable; without it, errors are marked for the backend.
+    pub source: Option<&'s str>,
+}
+
 pub struct Tables {
     pub type_ids: HashMap<String, usize>,
     pub method_ids: HashMap<String, usize>,
@@ -106,13 +117,22 @@ impl Tables {
     /// The data section: options of the runtime, method and type names, type
     /// descriptors and string literals. `p` is the prefix of symbols (`_` in
     /// Mach-O).
-    pub fn data(&self, program: &Program, p: &str, heap_size: usize, gc_stress: bool) -> String {
+    pub fn data(&self, program: &Program, p: &str, options: &Options) -> String {
         let mut d = String::new();
         writeln!(d, "        .data").unwrap();
         writeln!(d, "        .p2align 3").unwrap();
-        for (name, value) in [("rt_heap_size", heap_size as u64), ("rt_gc_stress", gc_stress as u64)] {
+        for (name, value) in [
+            ("rt_heap_size", options.heap_size as u64),
+            ("rt_gc_stress", options.gc_stress as u64),
+        ] {
             writeln!(d, "        .globl {}{}", p, name).unwrap();
             writeln!(d, "{}{}: .quad {}", p, name, value).unwrap();
+        }
+        // The source, for the errors of an executable built with `hulk build`.
+        writeln!(d, "        .globl {}rt_source", p).unwrap();
+        match options.source {
+            Some(_) => writeln!(d, "{}rt_source: .quad {}rt_source_text", p, p).unwrap(),
+            None => writeln!(d, "{}rt_source: .quad 0", p).unwrap(),
         }
 
         let mut methods: Vec<(&String, &usize)> = self.method_ids.iter().collect();
@@ -134,6 +154,9 @@ impl Tables {
             writeln!(d, "        .asciz {}", asciz(value)).unwrap();
         }
 
+        if let Some(source) = options.source {
+            writeln!(d, "{}rt_source_text: .asciz {}", p, asciz(source)).unwrap();
+        }
         // Names, after every 8-byte value.
         for (name, id) in &methods {
             writeln!(d, "{}hm_{}: .asciz {}", p, id, asciz(name)).unwrap();

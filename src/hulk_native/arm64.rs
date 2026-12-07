@@ -14,7 +14,7 @@
 use crate::hulk_cil::ir::{BinaryOp, Function, InstrKind, Program, UnaryOp, ENTRY};
 use crate::hulk_mips::codegen::mangle;
 use crate::hulk_native::tables::{
-    type_label, Tables, BOOLEAN_TAG, CANONICAL_NAN, NATIVES, NULL_WORD,
+    type_label, Options, Tables, BOOLEAN_TAG, CANONICAL_NAN, NATIVES, NULL_WORD,
 };
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -22,7 +22,7 @@ use std::fmt::Write;
 /// Symbols get an underscore in Mach-O.
 const P: &str = "_";
 
-pub fn generate(program: &Program, heap_size: usize, gc_stress: bool) -> String {
+pub fn generate(program: &Program, options: &Options) -> String {
     let tables = Tables::new(program);
     let mut g = Generator {
         tables: &tables,
@@ -37,7 +37,7 @@ pub fn generate(program: &Program, heap_size: usize, gc_stress: bool) -> String 
         g.function(f);
     }
 
-    format!("{}\n{}", g.t, tables.data(program, P, heap_size, gc_stress))
+    format!("{}\n{}", g.t, tables.data(program, P, options))
 }
 
 struct Generator<'t> {

@@ -1,0 +1,23 @@
+HULK Build Command
+
+USAGE:
+    hulk build <file> [-o <executable>]
+
+DESCRIPTION:
+    Checks a HULK source file and compiles it into a native executable for
+    this machine: ARM64 on Apple Silicon, x86-64 on Linux and Intel Macs.
+    The executable is linked with the runtime, written in C, so it needs a C
+    compiler (cc). It reports runtime errors with their line and column.
+
+ARGUMENTS:
+    <file>             Path to the .hulk source file
+    -o <executable>    Where to write the executable (default: the name of
+                       the file without its extension)
+
+EXAMPLES:
+    hulk build program.hulk && ./program
+    hulk build program.hulk -o app
+
+EXIT CODES:
+    0    The executable was built
+    1    The program has errors or could not be built

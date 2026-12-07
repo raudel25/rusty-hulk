@@ -7,8 +7,16 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux tests x86-64 (ELF) and MIPS; macOS on Apple Silicon tests
+        # ARM64, x86-64 through Rosetta (Mach-O) and MIPS.
+        os: [ubuntu-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    # The first run compiles the generated parser, which is slow; then it is
+    # cached.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -20,7 +28,13 @@ jobs:
       # The MIPS backend runs in the SPIM simulator; without it the program
       # suite skips MIPS.
       - name: Install SPIM
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y spim
+      - name: Install SPIM and Rosetta
+        if: runner.os == 'macOS'
+        run: |
+          brew install spim
+          sudo softwareupdate --install-rosetta --agree-to-license || true
       - name: Build
         run: cargo build --verbose
       - name: Test

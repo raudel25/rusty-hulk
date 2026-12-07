@@ -17,6 +17,8 @@ cargo run -- run --backend interpreter file.hulk   # run with the interpreter
 cargo run -- cil file.hulk       # print the CIL of a program
 cargo run -- mips file.hulk      # print the MIPS assembly of a program
 cargo run -- run --backend mips file.hulk          # run it with SPIM
+cargo run -- build file.hulk     # native executable (ARM64 or x86-64)
+cargo run -- asm file.hulk       # print the native assembly
 ```
 
 The AST and the parser are a separate crate of the workspace,
@@ -48,6 +50,7 @@ src/
   hulk_backend/                 Backend trait: executes checked programs
   hulk_cil/                     CIL: ir, lower (CheckedProgram -> CIL), optimize, printer, vm
   hulk_mips/                    CIL -> MIPS32 (codegen.rs) and its runtime (runtime.s)
+  hulk_native/                  CIL -> ARM64 (arm64.rs) and x86-64 (x86_64.rs), runtime.c
   hulk_backend/math.rs          sin, cos, exp, log, ^, % and number digits, mirrored by runtime.s
   hulk_interpreter/             tree-walking interpreter, reference of the tests
   hulk_cli.rs                   CLI commands (compile, run); backend() picks the Backend
@@ -58,6 +61,7 @@ tests/
   programs/                     name.hulk + name.out (output) / name.err (runtime error)
   cil_test.rs                   snapshots of the CIL text
   mips_test.rs                  the MIPS collector frees memory (small heap)
+  native_test.rs                the native collector, and hulk build
 docs/LANGUAGE.md                the HULK dialect implemented, and its decisions
 ```
 
@@ -101,10 +105,13 @@ Inference rules worth knowing before changing `type_inference.rs`:
 
 ## MIPS
 
-The MIPS backend needs SPIM: `brew install spim`. Without it, the program
-suite skips MIPS. `src/hulk_backend/math.rs` and the math of
-`src/hulk_mips/runtime.s` must do the same operations in the same order, so
-every backend prints the same digits; change them together.
+The MIPS backend needs SPIM: `brew install spim`. The native backends need
+`cc` (ARM64 on Apple Silicon; x86-64 on Linux, or on macOS through Rosetta).
+The program suite skips the backends this machine cannot run.
+`src/hulk_backend/math.rs`, the math of `src/hulk_mips/runtime.s` and
+`src/hulk_native/runtime.c` must do the same operations in the same order, so
+every backend prints the same digits; change them together. The C runtime is
+compiled with `-ffp-contract=off` for the same reason.
 
 ## Garbage collector
 

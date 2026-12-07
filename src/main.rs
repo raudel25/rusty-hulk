@@ -1,5 +1,6 @@
 use rusty_hulk::hulk_cli::{
-    hulk_cil, hulk_compile, hulk_help, hulk_help_command, hulk_mips, hulk_run, BACKENDS,
+    hulk_asm, hulk_build, hulk_cil, hulk_compile, hulk_help, hulk_help_command, hulk_mips, hulk_run,
+    BACKENDS,
     MAIN_HELP,
 };
 use std::{env, process};
@@ -94,6 +95,42 @@ fn main() {
                 true => process::exit(0),
                 false => process::exit(1),
             }
+        }
+
+        "build" => {
+            let mut output = None;
+            let mut path = None;
+            let mut rest = args[2..].iter();
+            while let Some(arg) = rest.next() {
+                match arg.as_str() {
+                    "-o" => output = rest.next().map(String::as_str),
+                    _ => path = Some(arg.as_str()),
+                }
+            }
+            let Some(path) = path else {
+                eprintln!("Error: Path is missing");
+                eprintln!("Usage: {} build <file.hulk> [-o <executable>]", args[0]);
+                process::exit(1);
+            };
+            process::exit(if hulk_build(path, output) { 0 } else { 1 });
+        }
+
+        "asm" => {
+            let mut target = None;
+            let mut path = None;
+            let mut rest = args[2..].iter();
+            while let Some(arg) = rest.next() {
+                match arg.as_str() {
+                    "--target" => target = rest.next().map(String::as_str),
+                    _ => path = Some(arg.as_str()),
+                }
+            }
+            let Some(path) = path else {
+                eprintln!("Error: Path is missing");
+                eprintln!("Usage: {} asm [--target arm64|x86-64] <file.hulk>", args[0]);
+                process::exit(1);
+            };
+            process::exit(if hulk_asm(path, target) { 0 } else { 1 });
         }
 
         "--version" | "-v" => {

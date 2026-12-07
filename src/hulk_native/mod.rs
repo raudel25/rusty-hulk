@@ -10,6 +10,7 @@ use crate::hulk_backend::process::{forward_output, run_with_time_limit};
 use crate::hulk_backend::{Backend, RuntimeError};
 use crate::hulk_cil;
 use crate::hulk_semantic_check::CheckedProgram;
+use tables::Options;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::io::Write;
@@ -107,25 +108,33 @@ impl NativeBackend {
         }
     }
 
-    /// The assembly of a program.
-    pub fn generate(&self, program: &CheckedProgram) -> String {
+    /// The assembly of a program. With its source, its runtime errors are
+    /// reported by line and column; without it, they are marked for the
+    /// backend.
+    pub fn generate(&self, program: &CheckedProgram, source: Option<&str>) -> String {
         let cil = hulk_cil::compile(program);
+        let options = Options {
+            heap_size: self.heap_size,
+            gc_stress: self.gc_stress,
+            source,
+        };
         match self.target {
-            Target::Arm64MacOs => arm64::generate(&cil, self.heap_size, self.gc_stress),
-            Target::X86_64MacOs => x86_64::generate(&cil, self.heap_size, self.gc_stress, true),
-            Target::X86_64Linux => x86_64::generate(&cil, self.heap_size, self.gc_stress, false),
+            Target::Arm64MacOs => arm64::generate(&cil, &options),
+            Target::X86_64MacOs => x86_64::generate(&cil, &options, true),
+            Target::X86_64Linux => x86_64::generate(&cil, &options, false),
         }
     }
 
-    /// Compiles a program into an executable at `path`.
-    pub fn build(&self, program: &CheckedProgram, path: &Path) -> Result<(), String> {
+    /// Compiles a program into an executable at `path`. With its source, the
+    /// executable reports its runtime errors by line and column.
+    pub fn build(&self, program: &CheckedProgram, source: Option<&str>, path: &Path) -> Result<(), String> {
         static BUILDS: AtomicUsize = AtomicUsize::new(0);
         let assembly = std::env::temp_dir().join(format!(
             "rusty-hulk-{}-{}.s",
             std::process::id(),
             BUILDS.fetch_add(1, Ordering::Relaxed)
         ));
-        std::fs::write(&assembly, self.generate(program))
+        std::fs::write(&assembly, self.generate(program, source))
             .map_err(|e| format!("Cannot write the assembly: {}", e))?;
 
         let runtime = self.runtime()?;
@@ -197,7 +206,7 @@ impl Backend for NativeBackend {
             std::process::id(),
             RUNS.fetch_add(1, Ordering::Relaxed)
         ));
-        self.build(program, &executable).map_err(failure)?;
+        self.build(program, None, &executable).map_err(failure)?;
 
         let output = run_with_time_limit(Command::new(&executable), "the program");
         let _ = std::fs::remove_file(&executable);

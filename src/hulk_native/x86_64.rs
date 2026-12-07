@@ -13,7 +13,7 @@
 use crate::hulk_cil::ir::{BinaryOp, Function, InstrKind, Program, UnaryOp, ENTRY};
 use crate::hulk_mips::codegen::mangle;
 use crate::hulk_native::tables::{
-    type_label, Tables, BOOLEAN_TAG, CANONICAL_NAN, NATIVES, NULL_WORD, POINTER_TAG,
+    type_label, Options, Tables, BOOLEAN_TAG, CANONICAL_NAN, NATIVES, NULL_WORD, POINTER_TAG,
 };
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -30,7 +30,7 @@ fn frame(offset: i64) -> String {
 /// The registers of the first arguments in the System V ABI.
 const ARGUMENTS: [&str; 6] = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
 
-pub fn generate(program: &Program, heap_size: usize, gc_stress: bool, macos: bool) -> String {
+pub fn generate(program: &Program, options: &Options, macos: bool) -> String {
     let tables = Tables::new(program);
     // Symbols get an underscore in Mach-O.
     let p = if macos { "_" } else { "" };
@@ -48,7 +48,7 @@ pub fn generate(program: &Program, heap_size: usize, gc_stress: bool, macos: boo
         g.function(f);
     }
 
-    let mut code = format!("{}\n{}", g.t, tables.data(program, p, heap_size, gc_stress));
+    let mut code = format!("{}\n{}", g.t, tables.data(program, p, options));
     if !macos {
         // The stack is not executable.
         code.push_str("        .section .note.GNU-stack,\"\",@progbits\n");

@@ -35,6 +35,11 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Native backends: ARM64 (Apple Silicon) and x86-64 (Linux, and macOS through
+  Rosetta), generated from the CIL and linked with a runtime in C.
+  `hulk build` makes an executable, `hulk asm` prints its assembly and
+  `hulk run --backend arm64|x86-64` runs a program. The CI tests them on Linux
+  and macOS.
 - Macros (`def`), expanded before the semantic check: body blocks
   (`repeat(3) { ... }`), symbolic arguments (`@x`), placeholders (`$iter`),
   sanitized variables and pattern matching with `match`.
@@ -131,6 +136,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - The MIPS backend ignores the banner that SPIM 8.0 prints even with `-quiet`.
+- Strings with characters outside ASCII are emitted as bytes in MIPS, since
+  SPIM 8.0 hangs reading them inside `.asciiz`.
 - A sign can follow any operator (`2 ^ -2`, `2 * -3`, `1 - -2`); it was only
   accepted at the start of a sum. Signs bind looser than `^`: `-2 ^ 2` is `-4`.
 - Inheritance cycles are reported at the declaration of their first type,
