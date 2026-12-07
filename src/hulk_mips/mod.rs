@@ -68,7 +68,7 @@ impl Backend for MipsBackend {
         static RUNS: AtomicUsize = AtomicUsize::new(0);
 
         let path = std::env::temp_dir().join(format!(
-            "rusty-hulk-{}-{}.s",
+            "rusty-hulk-mips-{}-{}.s",
             std::process::id(),
             RUNS.fetch_add(1, Ordering::Relaxed)
         ));
