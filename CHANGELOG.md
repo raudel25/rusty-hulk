@@ -5,6 +5,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-06
+
 ### Changed
 
 - `hulk run` compiles to native code for the machine by default
@@ -12,7 +14,6 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   is no native target or no `cc`; `--backend cil` keeps the virtual machine.
   The executable is reused while the program does not change, since macOS
   takes about half a second to check a new one the first time it runs.
-
 - The AST and the parser are a crate of their own (`crates/hulk_syntax`), so
   the large generated parser is only compiled when the grammar changes: the
   CI caches it, and changing the compiler rebuilds in half the time.
@@ -41,6 +42,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Releases on GitHub with the `hulk` binary for Linux (x86-64) and macOS
+  (Apple Silicon), published from `main` by `scripts/release.sh`.
 - Native backends: ARM64 (Apple Silicon) and x86-64 (Linux, and macOS through
   Rosetta), generated from the CIL and linked with a runtime in C.
   `hulk build` makes an executable, `hulk asm` prints its assembly and

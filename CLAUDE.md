@@ -26,8 +26,8 @@ The AST and the parser are a separate crate of the workspace,
 Rust: it is only compiled when the grammar or the AST change, never for the
 tests or the rest of the compiler. Regenerating and compiling it takes about
 20 seconds locally (much more in CI, which caches it). In `Cargo.toml`,
-`[profile.dev.build-override] opt-level = 3` keeps the generation from taking
-minutes and `debug = false` for `hulk_syntax` halves the compilation; do not
+`opt-level = 3` in the `build-override` of the dev and release profiles keeps
+the generation from taking minutes and `debug = false` for `hulk_syntax` halves the compilation; do not
 remove them. The main crate reexports `hulk_ast` and `hulk_parser`, so they
 keep their paths (`crate::hulk_ast::Expr`).
 
@@ -128,6 +128,25 @@ correct:
 - The `cil-gc-stress` and `mips-gc-stress` backends of the program suite
   catch missing roots. To check that a test catches a bug, break the
   collector on purpose and see it fail.
+
+## Branches, CI and releases
+
+- `develop` is the working branch. `main` only receives releases.
+- `.github/workflows/ci.yml`: build and tests on Linux and macOS, on every
+  push (except `main`) and on every pull request. It is also called by the
+  release workflow.
+- `.github/workflows/release.yml`: on every push to `main`, if the version in
+  `Cargo.toml` has no tag yet, it runs the tests, builds the `hulk` binary for
+  Linux (x86-64) and macOS (ARM64) in `--release`, and publishes the GitHub
+  release `vX.Y.Z` with those packages (tar.gz) and the notes of that version
+  from `CHANGELOG.md`.
+- To release, use the `/release` skill (`.claude/skills/release/`) or
+  `scripts/release.sh <major|minor|patch|X.Y.Z> [--dry-run]` from a clean
+  `develop` in sync with origin. The script bumps the version, dates the
+  changelog, runs the tests, merges `develop` into `main` and pushes both.
+  Always confirm with the user before running it without `--dry-run`.
+- Keep `## [Unreleased]` in `CHANGELOG.md` up to date as changes land: it
+  becomes the release notes.
 
 ## Conventions
 

@@ -21,6 +21,9 @@ hulk_syntax = { path = "crates/hulk_syntax" }
 [profile.dev.build-override]
 opt-level = 3
 
+[profile.release.build-override]
+opt-level = 3
+
 # Debug info for the generated parser is huge and never used.
 [profile.dev.package.hulk_syntax]
 debug = false
