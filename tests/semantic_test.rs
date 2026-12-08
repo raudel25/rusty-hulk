@@ -502,6 +502,41 @@ fn argument_type_inferred_from_the_body() {
 }
 
 #[test]
+fn argument_type_inferred_from_the_declared_return_type() {
+    // The value of a block is its last expression, of an if its branches, and
+    // of a let its body.
+    for body in [
+        "=> x",
+        "{ x; }",
+        "{ print(1); { x; }; }",
+        "=> if (true) x else 0",
+        "=> let y = 1 in x",
+    ] {
+        let code = format!("function f(x): Number {}{} f(\"a\");", body, if body.starts_with('{') { "" } else { ";" });
+        assert_eq!(
+            semantic_errors(&code),
+            vec!["Argument x of function f must be Number, got String".to_string()],
+            "{}",
+            code
+        );
+    }
+}
+
+#[test]
+fn argument_returned_from_a_block_is_accepted() {
+    assert!(semantic_errors("function f(x): Number { print(x); x; } f(1);").is_empty());
+}
+
+#[test]
+fn a_variable_of_a_let_is_not_the_argument_it_hides() {
+    // The x returned is the String of the let, not the argument.
+    assert_eq!(
+        semantic_errors("function f(x): Object => let x = \"a\" in x; f(1);"),
+        vec!["Cannot infer the type of argument x of function f".to_string()]
+    );
+}
+
+#[test]
 fn argument_used_as_object_accepts_different_calls() {
     assert!(semantic_errors("function g(x) => print(x); { g(1); g(\"a\"); };").is_empty());
 }
