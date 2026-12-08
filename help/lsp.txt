@@ -1,0 +1,17 @@
+HULK Lsp Command
+
+USAGE:
+    hulk lsp
+
+DESCRIPTION:
+    Starts the HULK language server, which speaks the Language Server
+    Protocol over stdin and stdout. Editors start it to show the parser and
+    semantic errors of a program while it is edited; the VS Code extension
+    in editors/vscode uses it.
+
+EXAMPLES:
+    hulk lsp
+
+EXIT CODES:
+    0    The client shut the server down
+    1    The connection failed

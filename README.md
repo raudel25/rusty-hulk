@@ -74,6 +74,19 @@ Install the `hulk` command, or use `cargo run --` in its place:
 cargo install --path .
 ```
 
+### VS Code
+
+The [HULK extension](editors/vscode) adds highlighting, snippets, the errors
+of the program while you type (from `hulk lsp`) and commands to run a file.
+It needs the `hulk` command installed as above. Build it and install it:
+
+```sh
+cd editors/vscode
+yarn install
+yarn package                              # hulk-0.1.0.vsix
+code --install-extension hulk-0.1.0.vsix
+```
+
 ## Usage
 
 ```sh
@@ -86,6 +99,7 @@ hulk cil program.hulk                            # print its CIL
 hulk mips program.hulk > program.s               # print its MIPS assembly
 hulk build program.hulk && ./program             # native executable
 hulk asm program.hulk                            # print its native assembly
+hulk lsp                                         # language server, for editors
 hulk --help run                                  # help of a command
 ```
 
@@ -175,6 +189,8 @@ src/
   hulk_mips/            MIPS32 code generation and its runtime (runtime.s)
   hulk_native/          ARM64 and x86-64 code generation and its runtime (runtime.c)
   hulk_cli.rs           the commands
+  hulk_lsp.rs           the language server (hulk lsp)
+editors/vscode/         the VS Code extension
 docs/LANGUAGE.md        the HULK dialect implemented, CIL, MIPS and memory
 CLAUDE.md               notes for working on the code
 CHANGELOG.md            what changed

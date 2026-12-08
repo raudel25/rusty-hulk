@@ -3,6 +3,7 @@ use rusty_hulk::hulk_cli::{
     BACKENDS,
     MAIN_HELP,
 };
+use rusty_hulk::hulk_lsp::hulk_lsp;
 use std::{env, process};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -132,6 +133,8 @@ fn main() {
             };
             process::exit(if hulk_asm(path, target) { 0 } else { 1 });
         }
+
+        "lsp" => process::exit(if hulk_lsp() { 0 } else { 1 }),
 
         "--version" | "-v" => {
             show_version();

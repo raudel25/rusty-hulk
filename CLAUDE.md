@@ -19,6 +19,8 @@ cargo run -- mips file.hulk      # print the MIPS assembly of a program
 cargo run -- run --backend mips file.hulk          # run it with SPIM
 cargo run -- build file.hulk     # native executable (ARM64 or x86-64)
 cargo run -- asm file.hulk       # print the native assembly
+cargo run -- lsp                 # language server (stdio), used by editors
+cd editors/vscode && yarn install && yarn package   # VS Code extension (.vsix)
 ```
 
 The AST and the parser are a separate crate of the workspace,
@@ -54,6 +56,7 @@ src/
   hulk_backend/math.rs          sin, cos, exp, log, ^, % and number digits, mirrored by runtime.s
   hulk_interpreter/             tree-walking interpreter, reference of the tests
   hulk_cli.rs                   CLI commands (compile, run); backend() picks the Backend
+  hulk_lsp.rs                   `hulk lsp`: publishes parser and semantic errors (UTF-16 positions)
 tests/
   parser_test.rs                parser tests
   semantic_test.rs              semantic tests (error messages, inferred types)
@@ -62,6 +65,8 @@ tests/
   cil_test.rs                   snapshots of the CIL text
   mips_test.rs                  the MIPS collector frees memory (small heap)
   native_test.rs                the native collector, and hulk build
+  lsp_test.rs                   positions, diagnostics and a session with hulk lsp
+editors/vscode/                 VS Code extension: TextMate grammar, snippets, LSP client, commands
 docs/LANGUAGE.md                the HULK dialect implemented, and its decisions
 ```
 
@@ -161,6 +166,9 @@ correct:
   not report it (false positives matter as much as missed errors).
 - When the specification decides something, follow it and cite the line in
   `docs/LANGUAGE.md`; when it does not, record the decision there.
+- When the tokens or keywords of `grammar.lalrpop` change, update
+  `editors/vscode/syntaxes/hulk.tmLanguage.json` (and the snippets if the
+  syntax of a construct changes).
 - Grammar changes must not introduce LR conflicts; prefer duplicating a
   precedence level (see the `*Tail` rules) over ambiguity.
 - Commit messages are short and lowercase, describing the change.

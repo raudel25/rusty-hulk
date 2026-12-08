@@ -276,6 +276,7 @@ pub fn hulk_help_command(command: &str) -> bool {
         "mips" => include_str!("../help/mips.txt"),
         "build" => include_str!("../help/build.txt"),
         "asm" => include_str!("../help/asm.txt"),
+        "lsp" => include_str!("../help/lsp.txt"),
         _ => {
             eprintln!("Unknown command: {}", command);
             eprintln!("Use 'hulk --help' to see all available commands");

@@ -5,6 +5,7 @@ pub mod hulk_backend;
 pub mod hulk_cil;
 pub mod hulk_cli;
 pub mod hulk_interpreter;
+pub mod hulk_lsp;
 pub mod hulk_macros;
 pub mod hulk_mips;
 pub mod hulk_native;

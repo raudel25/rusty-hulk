@@ -5,6 +5,14 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `hulk lsp`: a language server that shows the parser and semantic errors of
+  a program while it is edited.
+- A VS Code extension (`editors/vscode`): syntax highlighting, snippets, the
+  errors from `hulk lsp`, and commands to run a file or show its CIL, MIPS
+  or native assembly.
+
 ## [0.1.0] - 2026-12-06
 
 ### Changed

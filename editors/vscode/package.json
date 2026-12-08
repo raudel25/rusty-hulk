@@ -1,0 +1,101 @@
+{
+  "name": "hulk",
+  "displayName": "HULK",
+  "description": "HULK language support: syntax highlighting, snippets, diagnostics from the rusty-hulk compiler, and commands to run programs",
+  "version": "0.1.0",
+  "publisher": "rusty-hulk",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/raudel25/rusty-hulk"
+  },
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "hulk",
+        "aliases": ["HULK", "hulk"],
+        "extensions": [".hulk"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "hulk",
+        "scopeName": "source.hulk",
+        "path": "./syntaxes/hulk.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "hulk",
+        "path": "./snippets/hulk.json"
+      }
+    ],
+    "commands": [
+      { "command": "hulk.run", "title": "Run File", "category": "HULK", "icon": "$(play)" },
+      { "command": "hulk.compile", "title": "Compile File", "category": "HULK" },
+      { "command": "hulk.showCil", "title": "Show CIL", "category": "HULK" },
+      { "command": "hulk.showMips", "title": "Show MIPS", "category": "HULK" },
+      { "command": "hulk.showAsm", "title": "Show Native Assembly", "category": "HULK" },
+      { "command": "hulk.restartServer", "title": "Restart Language Server", "category": "HULK" }
+    ],
+    "menus": {
+      "editor/title/run": [
+        { "command": "hulk.run", "when": "editorLangId == hulk" }
+      ],
+      "commandPalette": [
+        { "command": "hulk.run", "when": "editorLangId == hulk" },
+        { "command": "hulk.compile", "when": "editorLangId == hulk" },
+        { "command": "hulk.showCil", "when": "editorLangId == hulk" },
+        { "command": "hulk.showMips", "when": "editorLangId == hulk" },
+        { "command": "hulk.showAsm", "when": "editorLangId == hulk" }
+      ]
+    },
+    "configuration": {
+      "title": "HULK",
+      "properties": {
+        "hulk.path": {
+          "type": "string",
+          "default": "hulk",
+          "markdownDescription": "Path to the `hulk` binary (install it with `cargo install --path .` in rusty-hulk)."
+        },
+        "hulk.backend": {
+          "type": "string",
+          "default": "",
+          "enum": ["", "native", "cil", "interpreter", "mips", "arm64", "x86-64"],
+          "markdownDescription": "Backend of **HULK: Run File** (`--backend`); empty uses the default of `hulk run`."
+        },
+        "hulk.lsp.enable": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show the errors of the program while editing, with `hulk lsp`."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc --noEmit && esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --minify",
+    "watch": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --sourcemap --watch",
+    "package": "vsce package --no-dependencies",
+    "vscode:prepublish": "yarn compile"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "~1.82.0",
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.6.0"
+  }
+}
