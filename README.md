@@ -79,7 +79,14 @@ cargo install --path .
 The [HULK extension](editors/vscode) adds highlighting, snippets, the errors
 of the program while you type and formatting (from `hulk lsp`), and commands
 to run a file.
-It needs the `hulk` command installed as above. Build it and install it:
+It needs the `hulk` command installed as above. Each
+[release](../../releases) has it as `hulk-X.Y.Z.vsix`:
+
+```sh
+code --install-extension hulk-X.Y.Z.vsix
+```
+
+Or build it from source:
 
 ```sh
 cd editors/vscode
@@ -212,8 +219,8 @@ garbage collector.
 - GitHub Actions builds and tests every push and pull request on Linux and
   macOS.
 - A push to `main` publishes the release: the version in `Cargo.toml` becomes
-  the tag `vX.Y.Z`, with the `hulk` binary for Linux and macOS and the notes
-  of that version from the changelog.
+  the tag `vX.Y.Z`, with the `hulk` binary for Linux and macOS, the VS Code
+  extension and the notes of that version from the changelog.
 - Releases are made with `scripts/release.sh <major|minor|patch|X.Y.Z>
   [--dry-run]` from `develop` (or the `/release` skill in Claude Code).
   Changes are recorded in the `[Unreleased]` section of `CHANGELOG.md` as

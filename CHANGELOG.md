@@ -17,9 +17,12 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A VS Code extension (`editors/vscode`): syntax highlighting, snippets, the
   errors from `hulk lsp`, formatting (Format Document, or format on save),
   and commands to run a file or show its CIL, MIPS or native assembly.
+  Each release has it as `hulk-X.Y.Z.vsix`, with the version of `hulk`.
 
 ### Fixed
 
+- Identifiers must start with a letter, as the specification says (L327):
+  `_x` is the parser error `Identifier _x must start with a letter`.
 - An argument returned by a function with a declared return type is inferred
   from it also when the body is a block, an `if` or a `let`:
   `function q(x): Number { x; }` infers `x: Number`, as `=> x` did.

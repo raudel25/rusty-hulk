@@ -1,7 +1,8 @@
 # Publishes a release on every push to main whose Cargo.toml version has no
-# tag yet: tests, the hulk binary for Linux (x86-64) and macOS (ARM64), then a
-# GitHub release tagged vX.Y.Z with the notes of that version from
-# CHANGELOG.md. Pushes to main are made by scripts/release.sh.
+# tag yet: tests, the hulk binary for Linux (x86-64) and macOS (ARM64) and the
+# VS Code extension (.vsix), then a GitHub release tagged vX.Y.Z with the
+# notes of that version from CHANGELOG.md. Pushes to main are made by
+# scripts/release.sh.
 name: Release
 
 on:
@@ -79,8 +80,37 @@ jobs:
           name: ${{ matrix.name }}
           path: rusty-hulk-*-${{ matrix.name }}.tar.gz
 
+  # The extension has the version of the compiler: scripts/release.sh bumps
+  # both.
+  vscode:
+    needs: [version, test]
+    name: Package (VS Code extension)
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: editors/vscode/yarn.lock
+      - name: Check the version
+        run: |
+          extension="$(node -p "require('./package.json').version")"
+          test "$extension" = "$VERSION" || { echo "editors/vscode/package.json is $extension, Cargo.toml is $VERSION"; exit 1; }
+      - run: yarn install --frozen-lockfile
+      - run: yarn package --out "hulk-$VERSION.vsix"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vscode
+          path: editors/vscode/hulk-*.vsix
+
   release:
-    needs: [version, package]
+    needs: [version, package, vscode]
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}

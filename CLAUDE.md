@@ -146,11 +146,13 @@ correct:
 - `.github/workflows/release.yml`: on every push to `main`, if the version in
   `Cargo.toml` has no tag yet, it runs the tests, builds the `hulk` binary for
   Linux (x86-64) and macOS (ARM64) in `--release`, and publishes the GitHub
-  release `vX.Y.Z` with those packages (tar.gz) and the notes of that version
-  from `CHANGELOG.md`.
+  release `vX.Y.Z` with those packages (tar.gz), the VS Code extension
+  (`hulk-X.Y.Z.vsix`, which has the version of the compiler) and the notes of
+  that version from `CHANGELOG.md`.
 - To release, use the `/release` skill (`.claude/skills/release/`) or
   `scripts/release.sh <major|minor|patch|X.Y.Z> [--dry-run]` from a clean
-  `develop` in sync with origin. The script bumps the version, dates the
+  `develop` in sync with origin. The script bumps the version (also in
+  `editors/vscode/package.json`), dates the
   changelog, runs the tests, merges `develop` into `main` and pushes both.
   Always confirm with the user before running it without `--dry-run`.
 - Keep `## [Unreleased]` in `CHANGELOG.md` up to date as changes land: it
