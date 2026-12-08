@@ -11,9 +11,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a program while it is edited.
 - `hulk fmt [--check] [--indent <n|tab>] <file>...`: a formatter. Four
   spaces of indentation by default (editors use their own), lines of up to
-  80 columns, only the parentheses the precedence needs, and
-  the comments and blank lines of the source. It checks that the formatted
-  program parses to the same AST before writing it. `hulk lsp` formats too.
+  80 columns, only the parentheses the precedence needs, and the comments and
+  blank lines of the source. It checks that the formatted program parses to
+  the same AST before writing it. `hulk lsp` formats too.
 - A VS Code extension (`editors/vscode`): syntax highlighting, snippets, the
   errors from `hulk lsp`, formatting (Format Document, or format on save),
   and commands to run a file or show its CIL, MIPS or native assembly.
