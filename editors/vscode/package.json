@@ -2,7 +2,7 @@
   "name": "hulk",
   "displayName": "HULK",
   "description": "HULK language support: syntax highlighting, snippets, diagnostics from the rusty-hulk compiler, and commands to run programs",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "rusty-hulk",
   "license": "MIT",
   "repository": {
