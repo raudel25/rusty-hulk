@@ -736,8 +736,14 @@ pub NewType: Expr = {
 
 // Literals
 
+// Identifiers start with a letter (L327). One that starts with `_` is a
+// token of its own, so the error says why and parsing goes on.
 pub Identifier: String = {
-    <s:"Identifier"> => s.to_string()
+    <s:"Identifier"> => s.to_string(),
+    <start:@L> <s:"UnderscoreIdentifier"> <end:@R> => {
+        new_parser_error_void(errors, &format!("Identifier {} must start with a letter", s), start, end);
+        s.to_string()
+    }
 }
 
 pub Vector: Expr = {
@@ -829,7 +835,8 @@ match {
     "true" => "true",
     "false" => "false",   
 
-    r"(_|[a-zA-Z])(_|[a-zA-Z0-9])*" => "Identifier",
+    r"[a-zA-Z](_|[a-zA-Z0-9])*" => "Identifier",
+    r"_(_|[a-zA-Z0-9])*" => "UnderscoreIdentifier",
     r"(0|([1-9][0-9]*))((\.|e\+|e\-|e)[0-9]+)?" => "Number",
     r#"("([^"\\]|\\[nrt"\\])*")|('([^'\\]|\\[nrt'\\])*')"# => "String",
 }

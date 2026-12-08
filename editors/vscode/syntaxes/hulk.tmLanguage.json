@@ -68,28 +68,28 @@
     "declarations": {
       "patterns": [
         {
-          "match": "\\b(type)\\s+([_a-zA-Z][_a-zA-Z0-9]*)",
+          "match": "\\b(type)\\s+([a-zA-Z][_a-zA-Z0-9]*)",
           "captures": {
             "1": { "name": "storage.type.type.hulk" },
             "2": { "name": "entity.name.type.class.hulk" }
           }
         },
         {
-          "match": "\\b(protocol)\\s+([_a-zA-Z][_a-zA-Z0-9]*)",
+          "match": "\\b(protocol)\\s+([a-zA-Z][_a-zA-Z0-9]*)",
           "captures": {
             "1": { "name": "storage.type.protocol.hulk" },
             "2": { "name": "entity.name.type.interface.hulk" }
           }
         },
         {
-          "match": "\\b(inherits|extends)\\s+([_a-zA-Z][_a-zA-Z0-9]*)",
+          "match": "\\b(inherits|extends)\\s+([a-zA-Z][_a-zA-Z0-9]*)",
           "captures": {
             "1": { "name": "storage.modifier.hulk" },
             "2": { "name": "entity.other.inherited-class.hulk" }
           }
         },
         {
-          "match": "\\b(function|def)\\s+([_a-zA-Z][_a-zA-Z0-9]*)",
+          "match": "\\b(function|def)\\s+([a-zA-Z][_a-zA-Z0-9]*)",
           "captures": {
             "1": { "name": "storage.type.function.hulk" },
             "2": { "name": "entity.name.function.hulk" }
@@ -97,13 +97,13 @@
         },
         {
           "comment": "A method declaration: name(...) at the start of a line, followed by a body or a type",
-          "match": "^\\s*(?!(?:if|elif|while|for|match|case|print|sqrt|sin|cos|exp|log|rand|range)\\b)([_a-zA-Z][_a-zA-Z0-9]*)(?=\\s*\\([^()]*\\)\\s*(:|=>|\\{))",
+          "match": "^\\s*(?!(?:if|elif|while|for|match|case|print|sqrt|sin|cos|exp|log|rand|range)\\b)([a-zA-Z][_a-zA-Z0-9]*)(?=\\s*\\([^()]*\\)\\s*(:|=>|\\{))",
           "captures": {
             "1": { "name": "entity.name.function.method.hulk" }
           }
         },
         {
-          "match": "\\b(new)\\s+([_a-zA-Z][_a-zA-Z0-9]*)",
+          "match": "\\b(new)\\s+([a-zA-Z][_a-zA-Z0-9]*)",
           "captures": {
             "1": { "name": "keyword.operator.new.hulk" },
             "2": { "name": "entity.name.type.hulk" }
@@ -130,7 +130,7 @@
           "match": "\\b(inherits|extends)\\b"
         },
         {
-          "match": "\\b(is|as)\\s+([_a-zA-Z][_a-zA-Z0-9]*)",
+          "match": "\\b(is|as)\\s+([a-zA-Z][_a-zA-Z0-9]*)",
           "captures": {
             "1": { "name": "keyword.operator.type.hulk" },
             "2": { "name": "entity.name.type.hulk" }
@@ -155,7 +155,7 @@
       "patterns": [
         {
           "comment": "$x: a placeholder of a macro",
-          "match": "(\\$)([_a-zA-Z][_a-zA-Z0-9]*)",
+          "match": "(\\$)([a-zA-Z][_a-zA-Z0-9]*)",
           "captures": {
             "1": { "name": "punctuation.definition.variable.hulk" },
             "2": { "name": "variable.parameter.placeholder.hulk" }
@@ -163,7 +163,7 @@
         },
         {
           "comment": "@x and *x as macro parameters, after ( or ,",
-          "match": "(?<=[(,])\\s*(@|\\*)([_a-zA-Z][_a-zA-Z0-9]*)",
+          "match": "(?<=[(,])\\s*(@|\\*)([a-zA-Z][_a-zA-Z0-9]*)",
           "captures": {
             "1": { "name": "punctuation.definition.variable.hulk" },
             "2": { "name": "variable.parameter.macro.hulk" }
@@ -173,7 +173,7 @@
     },
     "annotations": {
       "comment": "A type annotation: `: T`, `: T[]`, `: T*`, after a parameter, a variable or a signature",
-      "match": "(?<!:)(:)(?!=)\\s*([_a-zA-Z][_a-zA-Z0-9]*)(\\[\\]|\\*)?",
+      "match": "(?<!:)(:)(?!=)\\s*([a-zA-Z][_a-zA-Z0-9]*)(\\[\\]|\\*)?",
       "captures": {
         "1": { "name": "punctuation.separator.type.hulk" },
         "2": { "name": "entity.name.type.hulk" },
@@ -197,7 +197,7 @@
       ]
     },
     "calls": {
-      "match": "\\b([_a-zA-Z][_a-zA-Z0-9]*)(?=\\s*\\()",
+      "match": "\\b([a-zA-Z][_a-zA-Z0-9]*)(?=\\s*\\()",
       "captures": {
         "1": { "name": "entity.name.function.call.hulk" }
       }
@@ -229,7 +229,7 @@
         },
         {
           "name": "variable.other.hulk",
-          "match": "\\b[_a-z][_a-zA-Z0-9]*\\b"
+          "match": "\\b[a-z][_a-zA-Z0-9]*\\b"
         }
       ]
     }
