@@ -1,0 +1,237 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "HULK",
+  "scopeName": "source.hulk",
+  "fileTypes": ["hulk"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#declarations" },
+    { "include": "#keywords" },
+    { "include": "#macro-parameters" },
+    { "include": "#annotations" },
+    { "include": "#builtins" },
+    { "include": "#calls" },
+    { "include": "#operators" },
+    { "include": "#punctuation" },
+    { "include": "#identifiers" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.hulk",
+          "begin": "//",
+          "beginCaptures": { "0": { "name": "punctuation.definition.comment.hulk" } },
+          "end": "$"
+        },
+        {
+          "name": "comment.block.hulk",
+          "begin": "/\\*",
+          "beginCaptures": { "0": { "name": "punctuation.definition.comment.hulk" } },
+          "end": "\\*/",
+          "endCaptures": { "0": { "name": "punctuation.definition.comment.hulk" } }
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.hulk",
+          "begin": "\"",
+          "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.hulk" } },
+          "end": "\"",
+          "endCaptures": { "0": { "name": "punctuation.definition.string.end.hulk" } },
+          "patterns": [
+            { "name": "constant.character.escape.hulk", "match": "\\\\[nrt\"\\\\]" },
+            { "name": "invalid.illegal.escape.hulk", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.single.hulk",
+          "begin": "'",
+          "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.hulk" } },
+          "end": "'",
+          "endCaptures": { "0": { "name": "punctuation.definition.string.end.hulk" } },
+          "patterns": [
+            { "name": "constant.character.escape.hulk", "match": "\\\\[nrt'\\\\]" },
+            { "name": "invalid.illegal.escape.hulk", "match": "\\\\." }
+          ]
+        }
+      ]
+    },
+    "numbers": {
+      "name": "constant.numeric.hulk",
+      "match": "\\b(0|[1-9][0-9]*)((\\.|e\\+|e-|e)[0-9]+)?\\b"
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(type)\\s+([a-zA-Z][_a-zA-Z0-9]*)",
+          "captures": {
+            "1": { "name": "storage.type.type.hulk" },
+            "2": { "name": "entity.name.type.class.hulk" }
+          }
+        },
+        {
+          "match": "\\b(protocol)\\s+([a-zA-Z][_a-zA-Z0-9]*)",
+          "captures": {
+            "1": { "name": "storage.type.protocol.hulk" },
+            "2": { "name": "entity.name.type.interface.hulk" }
+          }
+        },
+        {
+          "match": "\\b(inherits|extends)\\s+([a-zA-Z][_a-zA-Z0-9]*)",
+          "captures": {
+            "1": { "name": "storage.modifier.hulk" },
+            "2": { "name": "entity.other.inherited-class.hulk" }
+          }
+        },
+        {
+          "match": "\\b(function|def)\\s+([a-zA-Z][_a-zA-Z0-9]*)",
+          "captures": {
+            "1": { "name": "storage.type.function.hulk" },
+            "2": { "name": "entity.name.function.hulk" }
+          }
+        },
+        {
+          "comment": "A method declaration: name(...) at the start of a line, followed by a body or a type",
+          "match": "^\\s*(?!(?:if|elif|while|for|match|case|print|sqrt|sin|cos|exp|log|rand|range)\\b)([a-zA-Z][_a-zA-Z0-9]*)(?=\\s*\\([^()]*\\)\\s*(:|=>|\\{))",
+          "captures": {
+            "1": { "name": "entity.name.function.method.hulk" }
+          }
+        },
+        {
+          "match": "\\b(new)\\s+([a-zA-Z][_a-zA-Z0-9]*)",
+          "captures": {
+            "1": { "name": "keyword.operator.new.hulk" },
+            "2": { "name": "entity.name.type.hulk" }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.hulk",
+          "match": "\\b(if|elif|else|while|for|in|match|case|default)\\b"
+        },
+        {
+          "name": "keyword.other.let.hulk",
+          "match": "\\blet\\b"
+        },
+        {
+          "name": "storage.type.hulk",
+          "match": "\\b(type|protocol|function|def)\\b"
+        },
+        {
+          "name": "storage.modifier.hulk",
+          "match": "\\b(inherits|extends)\\b"
+        },
+        {
+          "match": "\\b(is|as)\\s+([a-zA-Z][_a-zA-Z0-9]*)",
+          "captures": {
+            "1": { "name": "keyword.operator.type.hulk" },
+            "2": { "name": "entity.name.type.hulk" }
+          }
+        },
+        {
+          "name": "keyword.operator.new.hulk",
+          "match": "\\bnew\\b"
+        },
+        {
+          "name": "constant.language.boolean.hulk",
+          "match": "\\b(true|false)\\b"
+        },
+        {
+          "comment": "self and base are not keywords, but they are highlighted as the language variables they usually are",
+          "name": "variable.language.hulk",
+          "match": "\\b(self|base)\\b"
+        }
+      ]
+    },
+    "macro-parameters": {
+      "patterns": [
+        {
+          "comment": "$x: a placeholder of a macro",
+          "match": "(\\$)([a-zA-Z][_a-zA-Z0-9]*)",
+          "captures": {
+            "1": { "name": "punctuation.definition.variable.hulk" },
+            "2": { "name": "variable.parameter.placeholder.hulk" }
+          }
+        },
+        {
+          "comment": "@x and *x as macro parameters, after ( or ,",
+          "match": "(?<=[(,])\\s*(@|\\*)([a-zA-Z][_a-zA-Z0-9]*)",
+          "captures": {
+            "1": { "name": "punctuation.definition.variable.hulk" },
+            "2": { "name": "variable.parameter.macro.hulk" }
+          }
+        }
+      ]
+    },
+    "annotations": {
+      "comment": "A type annotation: `: T`, `: T[]`, `: T*`, after a parameter, a variable or a signature",
+      "match": "(?<!:)(:)(?!=)\\s*([a-zA-Z][_a-zA-Z0-9]*)(\\[\\]|\\*)?",
+      "captures": {
+        "1": { "name": "punctuation.separator.type.hulk" },
+        "2": { "name": "entity.name.type.hulk" },
+        "3": { "name": "keyword.operator.type.hulk" }
+      }
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.hulk",
+          "match": "\\b(print|sqrt|sin|cos|exp|log|rand|range)\\b(?=\\s*\\()"
+        },
+        {
+          "name": "support.constant.math.hulk",
+          "match": "\\b(PI|E)\\b"
+        },
+        {
+          "name": "support.type.builtin.hulk",
+          "match": "\\b(Object|Number|String|Boolean|Range|Iterable|Enumerable|Indexable)\\b"
+        }
+      ]
+    },
+    "calls": {
+      "match": "\\b([a-zA-Z][_a-zA-Z0-9]*)(?=\\s*\\()",
+      "captures": {
+        "1": { "name": "entity.name.function.call.hulk" }
+      }
+    },
+    "operators": {
+      "patterns": [
+        { "name": "keyword.operator.assignment.destructive.hulk", "match": ":=" },
+        { "name": "keyword.operator.arrow.hulk", "match": "=>|->" },
+        { "name": "keyword.operator.concatenation.hulk", "match": "@@|@" },
+        { "name": "keyword.operator.comparison.hulk", "match": "==|!=|<=|>=|<|>" },
+        { "name": "keyword.operator.logical.hulk", "match": "\\|\\||&|\\||!" },
+        { "name": "keyword.operator.assignment.hulk", "match": "=" },
+        { "name": "keyword.operator.arithmetic.hulk", "match": "\\+|-|\\*|/|\\^|%" }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        { "name": "punctuation.terminator.statement.hulk", "match": ";" },
+        { "name": "punctuation.separator.comma.hulk", "match": "," },
+        { "name": "punctuation.accessor.hulk", "match": "\\." }
+      ]
+    },
+    "identifiers": {
+      "patterns": [
+        {
+          "comment": "A capitalized name is usually a type",
+          "name": "entity.name.type.hulk",
+          "match": "\\b[A-Z][_a-zA-Z0-9]*\\b"
+        },
+        {
+          "name": "variable.other.hulk",
+          "match": "\\b[a-z][_a-zA-Z0-9]*\\b"
+        }
+      ]
+    }
+  }
+}

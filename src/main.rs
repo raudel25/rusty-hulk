@@ -1,8 +1,10 @@
 use rusty_hulk::hulk_cli::{
-    hulk_asm, hulk_build, hulk_cil, hulk_compile, hulk_help, hulk_help_command, hulk_mips, hulk_run,
+    hulk_asm, hulk_build, hulk_cil, hulk_compile, hulk_fmt, hulk_help, hulk_help_command, hulk_mips, hulk_run,
     BACKENDS,
     MAIN_HELP,
 };
+use rusty_hulk::hulk_fmt::Indent;
+use rusty_hulk::hulk_lsp::hulk_lsp;
 use std::{env, process};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -132,6 +134,43 @@ fn main() {
             };
             process::exit(if hulk_asm(path, target) { 0 } else { 1 });
         }
+
+        "fmt" => {
+            let mut check = false;
+            let mut indent = Indent::default();
+            let mut paths = Vec::new();
+            let mut rest = args[2..].iter();
+            while let Some(arg) = rest.next() {
+                match arg.as_str() {
+                    "--check" => check = true,
+                    "--indent" => {
+                        indent = match rest.next().map(String::as_str) {
+                            Some("tab") => Indent::tab(4),
+                            Some(n) => match n.parse::<usize>() {
+                                Ok(n) if (1..=16).contains(&n) => Indent::spaces(n),
+                                _ => {
+                                    eprintln!("Error: --indent takes a number of spaces (1 to 16) or tab");
+                                    process::exit(1);
+                                }
+                            },
+                            None => {
+                                eprintln!("Error: Missing value after --indent");
+                                process::exit(1);
+                            }
+                        }
+                    }
+                    _ => paths.push(arg.as_str()),
+                }
+            }
+            if paths.is_empty() {
+                eprintln!("Error: Path is missing");
+                eprintln!("Usage: {} fmt [--check] [--indent <n|tab>] <file.hulk>...", args[0]);
+                process::exit(1);
+            }
+            process::exit(if hulk_fmt(&paths, check, &indent) { 0 } else { 1 });
+        }
+
+        "lsp" => process::exit(if hulk_lsp() { 0 } else { 1 }),
 
         "--version" | "-v" => {
             show_version();

@@ -5,6 +5,30 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
+### Added
+
+- `hulk lsp`: a language server that shows the parser and semantic errors of
+  a program while it is edited.
+- `hulk fmt [--check] [--indent <n|tab>] <file>...`: a formatter. Four
+  spaces of indentation by default (editors use their own), lines of up to
+  80 columns, only the parentheses the precedence needs, and the comments and
+  blank lines of the source. It checks that the formatted program parses to
+  the same AST before writing it. `hulk lsp` formats too.
+- A VS Code extension (`editors/vscode`): syntax highlighting, snippets, the
+  errors from `hulk lsp`, formatting (Format Document, or format on save),
+  and commands to run a file or show its CIL, MIPS or native assembly.
+  Each release has it as `hulk-X.Y.Z.vsix`, with the version of `hulk`.
+
+### Fixed
+
+- Identifiers must start with a letter, as the specification says (L327):
+  `_x` is the parser error `Identifier _x must start with a letter`.
+- An argument returned by a function with a declared return type is inferred
+  from it also when the body is a block, an `if` or a `let`:
+  `function q(x): Number { x; }` infers `x: Number`, as `=> x` did.
+
 ## [0.1.0] - 2026-12-06
 
 ### Changed

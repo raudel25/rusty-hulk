@@ -89,12 +89,53 @@ pub fn inference_expr(
     expr: &Expr,
     inference_state: InferenceState,
 ) {
+    inference_expr_shadowed(type_context, context, expr, inference_state, &[]);
+}
+
+/// Infers the variables an expression evaluates to from its expected state.
+/// The value of a block is its last expression, the value of an if is one of
+/// its branches, and the value of a let is its body, where the variables in
+/// `shadowed`, declared by the let, are not the ones of `context`.
+fn inference_expr_shadowed(
+    type_context: &mut TypeCollectorContext,
+    context: &VarCollectorContextRef,
+    expr: &Expr,
+    inference_state: InferenceState,
+    shadowed: &[String],
+) {
+    let is_shadowed = |name: &String| shadowed.contains(name);
+
     match expr {
+        Expr::Variable(name, _) if is_shadowed(name) => {}
         Expr::Variable(name, _) => {
             VarCollectorContext::update_variable(context, name, inference_state);
         }
+        Expr::Block { exprs, .. } => {
+            if let Some(last) = exprs.last() {
+                inference_expr_shadowed(type_context, context, last, inference_state, shadowed);
+            }
+        }
+        Expr::IfElse {
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            let state = inference_state.clone();
+            inference_expr_shadowed(type_context, context, then_branch, state, shadowed);
+            inference_expr_shadowed(type_context, context, else_branch, inference_state, shadowed);
+        }
+        Expr::Let {
+            variables, expr, ..
+        } => {
+            let mut shadowed = shadowed.to_vec();
+            shadowed.extend(variables.iter().map(|(var, _)| var.name()));
+            inference_expr_shadowed(type_context, context, expr, inference_state, &shadowed);
+        }
         Expr::Property { expr: inner, name, .. } => {
             if let Expr::Variable(var, _) = inner.as_ref() {
+                if is_shadowed(var) {
+                    return;
+                }
                 let inner_type =
                     VarCollectorContext::get_variable(context, var).and_then(|s| s.get_type());
 
@@ -107,11 +148,12 @@ pub fn inference_expr(
             let inner_type = inference_state.get_type();
             if let Some(inner_type) = inner_type {
                 let indexable = create_indexable(type_context, inner_type);
-                inference_expr(
+                inference_expr_shadowed(
                     type_context,
                     context,
                     expr_arr,
                     InferenceState::Child(indexable),
+                    shadowed,
                 );
             }
         }

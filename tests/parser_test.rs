@@ -610,3 +610,23 @@ fn match_with_patterns() {
     assert!(matches!(&cases[2].pattern, Some(Pattern::Unary { op: UnaryOp::Negate, .. })));
     assert!(cases[3].pattern.is_none());
 }
+
+#[test]
+fn identifiers_start_with_a_letter() {
+    // L327: a letter, then letters, digits and `_`.
+    single_parse_error(
+        "let _x = 1 in 2;",
+        1,
+        "Identifier _x must start with a letter",
+    );
+    single_parse_error(
+        "function f(a) => a;\nprint(_);",
+        2,
+        "Identifier _ must start with a letter",
+    );
+}
+
+#[test]
+fn identifiers_can_have_underscores_after_the_first_letter() {
+    assert!(hulk_parser::parse_input("let x_1 = 1, a__b_ = 2 in print(x_1 + a__b_);").is_ok());
+}

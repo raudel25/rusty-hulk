@@ -50,3 +50,19 @@ jobs:
         run: cargo build --locked --verbose
       - name: Test
         run: cargo test --locked --verbose
+
+  vscode:
+    name: VS Code extension
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: editors/vscode/yarn.lock
+      - run: yarn install --frozen-lockfile
+      - run: yarn package

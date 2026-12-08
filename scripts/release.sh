@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publishes a release from develop:
-#   1. bumps the version in Cargo.toml (and Cargo.lock);
+#   1. bumps the version in Cargo.toml (and Cargo.lock) and of the VS Code extension;
 #   2. turns the [Unreleased] section of CHANGELOG.md into the new version with today's date;
 #   3. runs the tests and commits on develop;
 #   4. merges develop into main and pushes both branches.
@@ -57,10 +57,11 @@ if $dry_run; then
 fi
 
 # if anything fails before the commit, leave the files as they were
-trap 'git checkout -- Cargo.toml Cargo.lock CHANGELOG.md 2>/dev/null; die "aborted, files restored"' ERR
+trap 'git checkout -- Cargo.toml Cargo.lock CHANGELOG.md editors/vscode/package.json 2>/dev/null; die "aborted, files restored"' ERR
 
 today="$(date +%Y-%m-%d)"
 perl -0pi -e "s/^version = \"[^\"]*\"/version = \"$new\"/m" Cargo.toml
+perl -0pi -e "s/^  \"version\": \"[^\"]*\"/  \"version\": \"$new\"/m" editors/vscode/package.json
 perl -0pi -e "s/^## \[Unreleased\]\n/## [Unreleased]\n\n## [$new] - $today\n/m" CHANGELOG.md
 cargo update -p rusty-hulk --offline --quiet
 cargo test --offline --quiet

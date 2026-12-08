@@ -19,6 +19,9 @@ cargo run -- mips file.hulk      # print the MIPS assembly of a program
 cargo run -- run --backend mips file.hulk          # run it with SPIM
 cargo run -- build file.hulk     # native executable (ARM64 or x86-64)
 cargo run -- asm file.hulk       # print the native assembly
+cargo run -- fmt file.hulk       # format a program in place (--check to only report)
+cargo run -- lsp                 # language server (stdio), used by editors
+cd editors/vscode && yarn install && yarn package   # VS Code extension (.vsix)
 ```
 
 The AST and the parser are a separate crate of the workspace,
@@ -54,6 +57,8 @@ src/
   hulk_backend/math.rs          sin, cos, exp, log, ^, % and number digits, mirrored by runtime.s
   hulk_interpreter/             tree-walking interpreter, reference of the tests
   hulk_cli.rs                   CLI commands (compile, run); backend() picks the Backend
+  hulk_fmt/                     formatter: printer.rs (AST -> Doc, precedence, comments), doc.rs (layout)
+  hulk_lsp.rs                   `hulk lsp`: diagnostics (UTF-16 positions) and formatting
 tests/
   parser_test.rs                parser tests
   semantic_test.rs              semantic tests (error messages, inferred types)
@@ -62,6 +67,9 @@ tests/
   cil_test.rs                   snapshots of the CIL text
   mips_test.rs                  the MIPS collector frees memory (small heap)
   native_test.rs                the native collector, and hulk build
+  fmt_test.rs                   the style of hulk fmt; every program of tests/programs formats
+  lsp_test.rs                   positions, diagnostics and a session with hulk lsp
+editors/vscode/                 VS Code extension: TextMate grammar, snippets, LSP client, commands
 docs/LANGUAGE.md                the HULK dialect implemented, and its decisions
 ```
 
@@ -138,11 +146,13 @@ correct:
 - `.github/workflows/release.yml`: on every push to `main`, if the version in
   `Cargo.toml` has no tag yet, it runs the tests, builds the `hulk` binary for
   Linux (x86-64) and macOS (ARM64) in `--release`, and publishes the GitHub
-  release `vX.Y.Z` with those packages (tar.gz) and the notes of that version
-  from `CHANGELOG.md`.
+  release `vX.Y.Z` with those packages (tar.gz), the VS Code extension
+  (`hulk-X.Y.Z.vsix`, which has the version of the compiler) and the notes of
+  that version from `CHANGELOG.md`.
 - To release, use the `/release` skill (`.claude/skills/release/`) or
   `scripts/release.sh <major|minor|patch|X.Y.Z> [--dry-run]` from a clean
-  `develop` in sync with origin. The script bumps the version, dates the
+  `develop` in sync with origin. The script bumps the version (also in
+  `editors/vscode/package.json`), dates the
   changelog, runs the tests, merges `develop` into `main` and pushes both.
   Always confirm with the user before running it without `--dry-run`.
 - Keep `## [Unreleased]` in `CHANGELOG.md` up to date as changes land: it
@@ -161,6 +171,16 @@ correct:
   not report it (false positives matter as much as missed errors).
 - When the specification decides something, follow it and cite the line in
   `docs/LANGUAGE.md`; when it does not, record the decision there.
+- When the tokens or keywords of `grammar.lalrpop` change, update
+  `editors/vscode/syntaxes/hulk.tmLanguage.json` (and the snippets if the
+  syntax of a construct changes).
+- The formatter prints the AST, which has no parentheses or comments: the
+  precedence levels of `src/hulk_fmt/printer.rs` mirror the grammar, and the
+  comments are scanned from the source and put back between the lines of
+  programs, blocks, types, protocols and matches. `format` reparses its
+  output and refuses it unless the AST and the comments are the same, so a
+  grammar change that the printer does not follow shows up as an error in
+  `fmt_test.rs` instead of a changed program.
 - Grammar changes must not introduce LR conflicts; prefer duplicating a
   precedence level (see the `*Tail` rules) over ambiguity.
 - Commit messages are short and lowercase, describing the change.

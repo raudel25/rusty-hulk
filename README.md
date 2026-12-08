@@ -74,6 +74,27 @@ Install the `hulk` command, or use `cargo run --` in its place:
 cargo install --path .
 ```
 
+### VS Code
+
+The [HULK extension](editors/vscode) adds highlighting, snippets, the errors
+of the program while you type and formatting (from `hulk lsp`), and commands
+to run a file.
+It needs the `hulk` command installed as above. Each
+[release](../../releases) has it as `hulk-X.Y.Z.vsix`:
+
+```sh
+code --install-extension hulk-X.Y.Z.vsix
+```
+
+Or build it from source:
+
+```sh
+cd editors/vscode
+yarn install
+yarn package                              # hulk-0.1.0.vsix
+code --install-extension hulk-0.1.0.vsix
+```
+
 ## Usage
 
 ```sh
@@ -86,6 +107,8 @@ hulk cil program.hulk                            # print its CIL
 hulk mips program.hulk > program.s               # print its MIPS assembly
 hulk build program.hulk && ./program             # native executable
 hulk asm program.hulk                            # print its native assembly
+hulk fmt program.hulk                            # format it (--check to only report)
+hulk lsp                                         # language server, for editors
 hulk --help run                                  # help of a command
 ```
 
@@ -175,6 +198,9 @@ src/
   hulk_mips/            MIPS32 code generation and its runtime (runtime.s)
   hulk_native/          ARM64 and x86-64 code generation and its runtime (runtime.c)
   hulk_cli.rs           the commands
+  hulk_fmt/             the formatter (hulk fmt)
+  hulk_lsp.rs           the language server (hulk lsp)
+editors/vscode/         the VS Code extension
 docs/LANGUAGE.md        the HULK dialect implemented, CIL, MIPS and memory
 CLAUDE.md               notes for working on the code
 CHANGELOG.md            what changed
@@ -193,8 +219,8 @@ garbage collector.
 - GitHub Actions builds and tests every push and pull request on Linux and
   macOS.
 - A push to `main` publishes the release: the version in `Cargo.toml` becomes
-  the tag `vX.Y.Z`, with the `hulk` binary for Linux and macOS and the notes
-  of that version from the changelog.
+  the tag `vX.Y.Z`, with the `hulk` binary for Linux and macOS, the VS Code
+  extension and the notes of that version from the changelog.
 - Releases are made with `scripts/release.sh <major|minor|patch|X.Y.Z>
   [--dry-run]` from `develop` (or the `/release` skill in Claude Code).
   Changes are recorded in the `[Unreleased]` section of `CHANGELOG.md` as

@@ -1,0 +1,26 @@
+HULK Fmt Command
+
+USAGE:
+    hulk fmt [--check] [--indent <n|tab>] <file>...
+
+DESCRIPTION:
+    Formats HULK source files in place: four spaces of indentation (or
+    --indent), lines of up to 80 columns where they can break, one blank
+    line at most between declarations and instructions, and only the
+    parentheses the precedence needs. Comments are kept. A file with parser
+    errors is not changed. Editors format with their own indentation.
+
+ARGUMENTS:
+    <file>...          Paths to the .hulk source files
+    --check            Do not write the files; list the ones that are not
+                       formatted
+    --indent <n|tab>   Indent with n spaces, or with tabs (default: 4)
+
+EXAMPLES:
+    hulk fmt program.hulk
+    hulk fmt --check src/*.hulk
+    hulk fmt --indent 2 program.hulk
+
+EXIT CODES:
+    0    Every file is formatted
+    1    A file has errors, or with --check, a file is not formatted

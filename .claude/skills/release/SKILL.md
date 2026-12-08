@@ -7,7 +7,7 @@ description: Publish a new version of rusty-hulk. Reviews what changed since the
 
 Releases go from `develop` (the working branch) to `main` (only released versions). Pushing to
 `main` runs `.github/workflows/release.yml`, which tests, builds the `hulk` binary for Linux
-(x86-64) and macOS (ARM64), and publishes the GitHub release `vX.Y.Z` with the notes of that
+(x86-64) and macOS (ARM64) and the VS Code extension (`hulk-X.Y.Z.vsix`), and publishes the GitHub release `vX.Y.Z` with the notes of that
 version from `CHANGELOG.md`.
 
 ## Steps
@@ -37,8 +37,8 @@ version from `CHANGELOG.md`.
 6. **Ask for confirmation before publishing.** The release pushes to `main` and publishes a
    GitHub release: it is outward facing and hard to undo. Do not run it without an explicit yes.
 
-7. **Publish.** `scripts/release.sh <version>`. It updates `Cargo.toml`, `Cargo.lock` and
-   `CHANGELOG.md`, runs the tests, commits `Release vX.Y.Z [skip ci]` on `develop` (the release
+7. **Publish.** `scripts/release.sh <version>`. It updates `Cargo.toml`, `Cargo.lock`,
+   `CHANGELOG.md` and the version of `editors/vscode/package.json`, runs the tests, commits `Release vX.Y.Z [skip ci]` on `develop` (the release
    workflow already tests that code), merges into `main` and pushes both branches.
 
 8. **Follow the workflow** with `gh run watch` on the latest `release.yml` run, and report the

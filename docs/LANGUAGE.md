@@ -25,7 +25,9 @@ function square(x: Number): Number => x ^ 2;
 print(square(4));
 ```
 
-Comments are `// line` and `/* block */`.
+Comments are `// line` and `/* block */`. Identifiers start with a letter,
+followed by letters, digits and `_` (L327): `x_1` is a name, `_x` is the
+error `Identifier _x must start with a letter`.
 
 ## Expressions
 
@@ -671,8 +673,3 @@ Runtime errors are reported with their position and stop the program:
 - `Stack overflow`;
 - `Cannot use the value of a loop with no iterations`, when `null` is used in
   arithmetic, a condition, an index or a method call.
-
-## Not implemented
-
-- Identifiers starting with `_` are accepted, although the specification
-  requires a letter (L327).

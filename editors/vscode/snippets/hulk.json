@@ -1,0 +1,72 @@
+{
+  "Type": {
+    "prefix": "type",
+    "body": ["type ${1:Name}(${2:x}: ${3:Number}) {", "\t${2:x} = ${2:x};", "", "\t${4:method}(): ${5:Number} => ${0:self.${2:x}};", "}"],
+    "description": "Type declaration with a constructor"
+  },
+  "Type inherits": {
+    "prefix": "typei",
+    "body": ["type ${1:Name} inherits ${2:Parent} {", "\t$0", "}"],
+    "description": "Type that inherits from another"
+  },
+  "Protocol": {
+    "prefix": "protocol",
+    "body": ["protocol ${1:Name} {", "\t${2:method}(): ${3:Object};", "}"],
+    "description": "Protocol declaration"
+  },
+  "Function (inline)": {
+    "prefix": "fun",
+    "body": ["function ${1:name}(${2:x}: ${3:Number}): ${4:Number} => ${0:x};"],
+    "description": "Function with an inline body"
+  },
+  "Function (block)": {
+    "prefix": "function",
+    "body": ["function ${1:name}(${2:x}: ${3:Number}): ${4:Number} {", "\t$0", "}"],
+    "description": "Function with a block body"
+  },
+  "Let": {
+    "prefix": "let",
+    "body": ["let ${1:x} = ${2:0} in ${0:print(${1:x})};"],
+    "description": "let ... in"
+  },
+  "If": {
+    "prefix": "if",
+    "body": ["if (${1:condition}) ${2:a} else ${0:b}"],
+    "description": "if ... else"
+  },
+  "If elif": {
+    "prefix": "ifelif",
+    "body": ["if (${1:condition}) {", "\t$2", "} elif (${3:condition}) {", "\t$4", "} else {", "\t$0", "}"],
+    "description": "if ... elif ... else"
+  },
+  "While": {
+    "prefix": "while",
+    "body": ["while (${1:condition}) {", "\t$0", "};"],
+    "description": "while loop"
+  },
+  "For": {
+    "prefix": "for",
+    "body": ["for (${1:x} in ${2:range(0, 10)}) {", "\t$0", "};"],
+    "description": "for loop over an iterable"
+  },
+  "Lambda": {
+    "prefix": "lambda",
+    "body": ["(${1:x}: ${2:Number}): ${3:Number} => ${0:x}"],
+    "description": "Anonymous function"
+  },
+  "Vector generator": {
+    "prefix": "gen",
+    "body": ["[${1:x ^ 2} | ${2:x} in ${0:range(0, 10)}]"],
+    "description": "Vector built by a generator"
+  },
+  "Macro": {
+    "prefix": "def",
+    "body": ["def ${1:name}(${2:x}: ${3:Number}, *${4:body}: ${5:Object}) {", "\t$0", "}"],
+    "description": "Macro declaration"
+  },
+  "Match": {
+    "prefix": "match",
+    "body": ["match (${1:expr}) {", "\tcase (${2:pattern}) => ${3:result};", "\tdefault => ${0:expr};", "};"],
+    "description": "Pattern matching inside a macro"
+  }
+}
