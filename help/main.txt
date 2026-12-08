@@ -11,6 +11,7 @@ COMMANDS:
     mips <file>       Print the MIPS assembly of a .hulk source file
     build <file>      Compile a .hulk source file into a native executable
     asm <file>        Print the native assembly of a .hulk source file
+    fmt <file>...     Format .hulk source files (--check to only report)
     lsp               Start the language server (for editors)
 
 OPTIONS:

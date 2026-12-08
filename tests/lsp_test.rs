@@ -3,7 +3,7 @@
 
 use rusty_hulk::hulk_ast::Span;
 use rusty_hulk::hulk_lsp::{diagnostics, offset_to_position, span_to_range};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 
 fn position(text: &str, offset: usize) -> (u32, u32) {
@@ -101,7 +101,7 @@ fn receive(stdout: &mut impl BufRead) -> String {
 }
 
 #[test]
-fn the_server_publishes_diagnostics() {
+fn the_server_publishes_diagnostics_and_formats() {
     let mut server = Command::new(env!("CARGO_BIN_EXE_hulk"))
         .arg("lsp")
         .stdin(Stdio::piped())
@@ -128,6 +128,31 @@ fn the_server_publishes_diagnostics() {
         r#"{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///a.hulk","version":2},"contentChanges":[{"text":"print(1);"}]}}"#,
     );
     assert!(receive(&mut stdout).contains("\"diagnostics\":[]"));
+
+    send(
+        &mut stdin,
+        r#"{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///a.hulk","version":3},"contentChanges":[{"text":"print( 1+2 );"}]}}"#,
+    );
+    receive(&mut stdout);
+    send(
+        &mut stdin,
+        r#"{"jsonrpc":"2.0","id":3,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///a.hulk"},"options":{"tabSize":4,"insertSpaces":true}}}"#,
+    );
+    let formatting = receive(&mut stdout);
+    assert!(formatting.contains("\"id\":3"));
+    assert!(formatting.contains("\"newText\":\"print(1 + 2);\\n\""));
+
+    // The indentation of the editor.
+    send(
+        &mut stdin,
+        r#"{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///a.hulk","version":4},"contentChanges":[{"text":"{ print(1); };"}]}}"#,
+    );
+    receive(&mut stdout);
+    send(
+        &mut stdin,
+        r#"{"jsonrpc":"2.0","id":4,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///a.hulk"},"options":{"tabSize":2,"insertSpaces":true}}}"#,
+    );
+    assert!(receive(&mut stdout).contains("\"newText\":\"{\\n  print(1);\\n};\\n\""));
 
     send(&mut stdin, r#"{"jsonrpc":"2.0","id":2,"method":"shutdown"}"#);
     assert!(receive(&mut stdout).contains("\"id\":2"));

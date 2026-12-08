@@ -5,8 +5,9 @@ use crate::hulk_cil::CilBackend;
 use crate::hulk_interpreter::Interpreter;
 use crate::hulk_mips::MipsBackend;
 use crate::hulk_native::{NativeBackend, Target};
+use crate::hulk_fmt::{FormatError, Indent};
 use crate::hulk_semantic_check::CheckedProgram;
-use crate::{hulk_cil, hulk_parser, hulk_semantic_check};
+use crate::{hulk_cil, hulk_fmt, hulk_parser, hulk_semantic_check};
 
 fn read_file(path: &str) -> Result<String, std::io::Error> {
     std::fs::read_to_string(path)
@@ -236,6 +237,49 @@ pub fn hulk_asm(path: &str, target: Option<&str>) -> bool {
     }
 }
 
+/// Formats programs in place, or with `check` only reports the ones that are
+/// not formatted.
+pub fn hulk_fmt(paths: &[&str], check: bool, indent: &Indent) -> bool {
+    let mut ok = true;
+
+    for path in paths {
+        let result = read_file(path)
+            .map_err(|e| format!("Failed to read file: {}\nError: {}", path, e))
+            .and_then(|source| {
+                let formatted = hulk_fmt::format_with(&source, indent).map_err(|error| match error {
+                    FormatError::Parse(errors) => {
+                        let mut error_msg = format!("Cannot format {}: parser errors found", path);
+                        for error in errors {
+                            error_msg.push_str(&format!("\n{}", display_error_in_source("Parser", &error.message, &error.span, &source)));
+                        }
+                        error_msg
+                    }
+                    FormatError::Internal(message) => format!("Cannot format {}: {}", path, message),
+                })?;
+                if formatted == source {
+                    Ok(true)
+                } else if check {
+                    println!("{} is not formatted", path);
+                    Ok(false)
+                } else {
+                    std::fs::write(path, formatted)
+                        .map(|_| true)
+                        .map_err(|e| format!("Failed to write file: {}\nError: {}", path, e))
+                }
+            });
+
+        match result {
+            Ok(formatted) => ok &= formatted,
+            Err(e) => {
+                eprintln!("{}", e);
+                ok = false;
+            }
+        }
+    }
+
+    ok
+}
+
 /// Runs a program with the backend called `backend_name`.
 pub fn hulk_run(path: &str, backend_name: &str) -> bool {
     let Some(backend) = backend(backend_name) else {
@@ -277,6 +321,7 @@ pub fn hulk_help_command(command: &str) -> bool {
         "build" => include_str!("../help/build.txt"),
         "asm" => include_str!("../help/asm.txt"),
         "lsp" => include_str!("../help/lsp.txt"),
+        "fmt" => include_str!("../help/fmt.txt"),
         _ => {
             eprintln!("Unknown command: {}", command);
             eprintln!("Use 'hulk --help' to see all available commands");

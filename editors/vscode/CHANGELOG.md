@@ -3,6 +3,6 @@
 ## [0.1.0]
 
 - Syntax highlighting, language configuration and snippets for HULK.
-- Diagnostics from `hulk lsp`.
+- Diagnostics and formatting from `hulk lsp`.
 - Commands to run, compile and show the CIL, MIPS and native assembly of a
   file.

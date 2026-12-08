@@ -7,6 +7,10 @@ MatCom, with the [rusty-hulk](https://github.com/raudel25/rusty-hulk) compiler.
 - Snippets: `type`, `protocol`, `function`, `let`, `if`, `while`, `for`,
   `def`, `match`, generators and lambdas.
 - Parser and semantic errors while you type, from `hulk lsp`.
+- Formatting with `hulk fmt`'s style and the indentation of the editor (its
+  tab size, with spaces or tabs): **Format Document** (Shift+Alt+F, ⇧⌥F on
+  macOS), or
+  on save with `"[hulk]": { "editor.formatOnSave": true }` in the settings.
 - Commands (palette and the ▶ button): **HULK: Run File**, **Compile File**,
   **Show CIL**, **Show MIPS**, **Show Native Assembly** and **Restart
   Language Server**. They run `hulk` in a terminal.
